@@ -34,6 +34,18 @@ export function activate(context: vscode.ExtensionContext) {
         changeTreeProvider.refresh(branch, changes);
     });
 
+    // Command: Search
+    let searchDisposable = vscode.commands.registerCommand('branchlift.search', async () => {
+        const query = await vscode.window.showInputBox({
+            placeHolder: 'Search files, folders, or extensions...',
+            prompt: 'Enter text to filter the BranchLift tree'
+        });
+        
+        if (query !== undefined) {
+            changeTreeProvider.setSearchQuery(query);
+        }
+    });
+
     // Command: Compare Folder (Context Menu)
     let compareFolderDisposable = vscode.commands.registerCommand('branchlift.compareFolder', async (uri: vscode.Uri) => {
         if (!uri) { return; }
@@ -138,7 +150,7 @@ export function activate(context: vscode.ExtensionContext) {
         }
     });
 
-    context.subscriptions.push(compareDisposable, compareFolderDisposable, openDiffDisposable, getFileDisposable, getSelectedLinesDisposable);
+    context.subscriptions.push(compareDisposable, searchDisposable, compareFolderDisposable, openDiffDisposable, getFileDisposable, getSelectedLinesDisposable);
 }
 
 export function deactivate() {}

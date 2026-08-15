@@ -52,13 +52,24 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
     private rootNodes: Map<string, ChangeNode> = new Map();
     private currentChanges: { status: string, file: string }[] = [];
     private currentCompareBranch: string = '';
+    private searchQuery: string = '';
+
+    setSearchQuery(query: string) {
+        this.searchQuery = query.toLowerCase();
+        this.refresh(this.currentCompareBranch, this.currentChanges);
+    }
 
     refresh(compareBranch: string, changes: { status: string, file: string }[]): void {
         this.currentCompareBranch = compareBranch;
         this.currentChanges = changes;
         this.rootNodes.clear();
 
-        for (const change of changes) {
+        // Apply search filter if present
+        const filteredChanges = this.searchQuery
+            ? changes.filter(c => c.file.toLowerCase().includes(this.searchQuery))
+            : changes;
+
+        for (const change of filteredChanges) {
             // handle both forward and backslashes in paths just in case, Git usually returns forward slashes
             const parts = change.file.split(/[/\\]/);
             let currentLevel = this.rootNodes;
