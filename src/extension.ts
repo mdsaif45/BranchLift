@@ -83,6 +83,9 @@ export function activate(context: vscode.ExtensionContext) {
         try {
             await gitClient.restoreFileFromBranch(node.compareBranch, node.filePath);
             vscode.window.showInformationMessage(`Successfully restored ${node.filePath} from ${node.compareBranch}`);
+            
+            // Remove it from the tree view since we already pulled the changes
+            changeTreeProvider.removeChange(node.filePath);
         } catch (e: any) {
             vscode.window.showErrorMessage(`Failed to restore file: ${e.message}`);
         }

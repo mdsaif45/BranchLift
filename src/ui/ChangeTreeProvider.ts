@@ -50,8 +50,12 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
     readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
     private rootNodes: Map<string, ChangeNode> = new Map();
+    private currentChanges: { status: string, file: string }[] = [];
+    private currentCompareBranch: string = '';
 
     refresh(compareBranch: string, changes: { status: string, file: string }[]): void {
+        this.currentCompareBranch = compareBranch;
+        this.currentChanges = changes;
         this.rootNodes.clear();
 
         for (const change of changes) {
@@ -104,5 +108,14 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
         ));
 
         return Promise.resolve(items);
+    }
+
+    removeChange(filePath: string) {
+        // Remove exact file match, or any file that is inside the folder
+        this.currentChanges = this.currentChanges.filter(c => 
+            c.file !== filePath && !c.file.startsWith(filePath + '/')
+        );
+        // We call refresh directly to rebuild the tree with the filtered changes
+        this.refresh(this.currentCompareBranch, this.currentChanges);
     }
 }
