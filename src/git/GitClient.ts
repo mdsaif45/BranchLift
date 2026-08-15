@@ -25,6 +25,15 @@ export class GitClient {
         }
     }
 
+    async fetch(): Promise<void> {
+        // Fetch in background to update origin refs
+        try {
+            await this.execute('git fetch --all --prune');
+        } catch (e) {
+            console.error('Background fetch failed', e);
+        }
+    }
+
     async getBranches(): Promise<string[]> {
         const output = await this.execute('git branch --all --format="%(refname:short)"');
         // Filter out HEAD pointers like 'origin/HEAD'

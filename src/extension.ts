@@ -56,22 +56,26 @@ export function activate(context: vscode.ExtensionContext) {
 
     // Command: Open Diff
     let openDiffDisposable = vscode.commands.registerCommand('branchlift.openDiff', async (filePath: string, status: string, compareBranch: string) => {
-        const currentBranch = await gitClient.getCurrentBranch();
+        const workspaceRoot = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+        if (!workspaceRoot) { return; }
         
-        let leftUri = vscode.Uri.file(path.join(workspaceRoot, filePath));
         const safeFilePath = filePath.startsWith('/') ? filePath.substring(1) : filePath;
+        const localUri = vscode.Uri.file(path.join(workspaceRoot, filePath));
+        
+        let branchUri = vscode.Uri.parse(`branchlift:${safeFilePath}?branch=${encodeURIComponent(compareBranch)}`);
+        let workingTreeUri = localUri;
         
         try {
-            await vscode.workspace.fs.stat(leftUri);
+            await vscode.workspace.fs.stat(localUri);
         } catch {
             // File does not exist locally (Added in the branch)
-            leftUri = vscode.Uri.parse(`branchlift:${safeFilePath}?empty=true`);
+            workingTreeUri = vscode.Uri.parse(`branchlift:${safeFilePath}?empty=true`);
         }
         
-        const rightUri = vscode.Uri.parse(`branchlift:${safeFilePath}?branch=${encodeURIComponent(compareBranch)}`);
-        const title = `${path.basename(filePath)} (${currentBranch} ↔ ${compareBranch})`;
-        
-        await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, title);
+        // Left side = Branch (Original/Read-Only)
+        // Right side = Working Tree (Modified/Editable)
+        const title = `${path.basename(filePath)} (${compareBranch} ↔ Working Tree)`;
+        await vscode.commands.executeCommand('vscode.diff', branchUri, workingTreeUri, title);
     });
 
     // Command: Get Entire File

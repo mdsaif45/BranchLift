@@ -18,7 +18,8 @@ export class GitContentProvider implements vscode.TextDocumentContentProvider {
         }
         
         try {
-            return await this.gitClient.getFileContentFromBranch(branch, uri.path);
+            const safePath = uri.path.startsWith('/') ? uri.path.substring(1) : uri.path;
+            return await this.gitClient.getFileContentFromBranch(branch, safePath);
         } catch (e) {
             // File might not exist in that branch (e.g. if it was Added in the current branch only)
             return ''; 
