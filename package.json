@@ -41,7 +41,7 @@
       "view/item/context": [
         {
           "command": "branchlift.getFile",
-          "when": "view == branchlift.changes && viewItem == changeItem",
+          "when": "view == branchlift.changes && (viewItem == changeItem || viewItem == changeFolder)",
           "group": "inline"
         }
       ],

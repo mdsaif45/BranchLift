@@ -36,6 +36,7 @@ export class ChangeItem extends vscode.TreeItem {
                 this.iconPath = new vscode.ThemeIcon('diff-removed', new vscode.ThemeColor('gitDecoration.deletedResourceForeground'));
             }
         } else {
+            this.contextValue = 'changeFolder';
             this.iconPath = vscode.ThemeIcon.Folder;
         }
     }
@@ -96,10 +97,10 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
             return a.name.localeCompare(b.name);
         });
 
-        // Auto-expand all folders
+        // Auto-expand all folders -> Change to default collapsed
         const items = nodes.map(node => new ChangeItem(
             node,
-            node.isDirectory ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None
+            node.isDirectory ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None
         ));
 
         return Promise.resolve(items);

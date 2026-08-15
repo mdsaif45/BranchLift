@@ -6,7 +6,13 @@ export class GitContentProvider implements vscode.TextDocumentContentProvider {
 
     async provideTextDocumentContent(uri: vscode.Uri): Promise<string> {
         // uri format: branchlift:path/to/file.ext?branch=feature-branch
-        const branch = new URLSearchParams(uri.query).get('branch');
+        const queryParams = new URLSearchParams(uri.query);
+        
+        if (queryParams.get('empty') === 'true') {
+            return '';
+        }
+
+        const branch = queryParams.get('branch');
         if (!branch) {
             return '';
         }

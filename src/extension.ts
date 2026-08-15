@@ -38,14 +38,17 @@ export function activate(context: vscode.ExtensionContext) {
     let openDiffDisposable = vscode.commands.registerCommand('branchlift.openDiff', async (filePath: string, status: string, compareBranch: string) => {
         const currentBranch = await gitClient.getCurrentBranch();
         
-        // Left side: current working tree file
-        // Right side: feature branch file
-        const leftUri = vscode.Uri.file(path.join(workspaceRoot, filePath));
-        
-        // Remove leading slash if present in uri.path when parsing
+        let leftUri = vscode.Uri.file(path.join(workspaceRoot, filePath));
         const safeFilePath = filePath.startsWith('/') ? filePath.substring(1) : filePath;
+        
+        try {
+            await vscode.workspace.fs.stat(leftUri);
+        } catch {
+            // File does not exist locally (Added in the branch)
+            leftUri = vscode.Uri.parse(`branchlift:${safeFilePath}?empty=true`);
+        }
+        
         const rightUri = vscode.Uri.parse(`branchlift:${safeFilePath}?branch=${encodeURIComponent(compareBranch)}`);
-
         const title = `${path.basename(filePath)} (${currentBranch} ↔ ${compareBranch})`;
         
         await vscode.commands.executeCommand('vscode.diff', leftUri, rightUri, title);
