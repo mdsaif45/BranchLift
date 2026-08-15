@@ -12,17 +12,12 @@ export class GitClient {
     }
 
     private async execute(command: string): Promise<string> {
-        try {
-            // maxBuffer increased to 10MB to support large file outputs
-            const { stdout } = await execAsync(command, { 
-                cwd: this.workspaceRoot,
-                maxBuffer: 1024 * 1024 * 10
-            });
-            return stdout.trim();
-        } catch (error: any) {
-            console.error(`Git command failed: ${command}`, error);
-            throw error;
-        }
+        // execAsync throws on non-zero exit codes, which we catch higher up
+        const { stdout } = await execAsync(command, { 
+            cwd: this.workspaceRoot,
+            maxBuffer: 1024 * 1024 * 10
+        });
+        return stdout.trim();
     }
 
     async fetch(): Promise<void> {
