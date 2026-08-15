@@ -44,6 +44,13 @@
           "when": "view == branchlift.changes && viewItem == changeItem",
           "group": "inline"
         }
+      ],
+      "editor/context": [
+        {
+          "command": "branchlift.getSelectedLines",
+          "when": "resourceScheme == branchlift",
+          "group": "branchlift"
+        }
       ]
     },
     "commands": [
@@ -62,6 +69,12 @@
         "command": "branchlift.getFile",
         "title": "Get Entire File",
         "icon": "$(desktop-download)",
+        "category": "BranchLift"
+      },
+      {
+        "command": "branchlift.getSelectedLines",
+        "title": "Get Selected Lines",
+        "icon": "$(go-to-file)",
         "category": "BranchLift"
       }
     ]

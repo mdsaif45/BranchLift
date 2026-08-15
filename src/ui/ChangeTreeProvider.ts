@@ -1,47 +1,83 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 
+export class ChangeNode {
+    constructor(
+        public name: string,
+        public isDirectory: boolean,
+        public fullPath: string,
+        public children: Map<string, ChangeNode> = new Map(),
+        public status?: string,
+        public compareBranch?: string
+    ) {}
+}
+
 export class ChangeItem extends vscode.TreeItem {
     constructor(
-        public readonly label: string,
-        public readonly status: string,
-        public readonly filePath: string,
-        public readonly compareBranch: string,
-        public readonly collapsibleState: vscode.TreeItemCollapsibleState,
-        public readonly command?: vscode.Command
+        public readonly node: ChangeNode,
+        public readonly collapsibleState: vscode.TreeItemCollapsibleState
     ) {
-        super(label, collapsibleState);
-        this.tooltip = `${this.filePath} (${this.status})`;
+        super(node.name, collapsibleState);
         
-        // Show relative path in description
-        const dir = path.dirname(this.filePath);
-        this.description = dir !== '.' ? dir : '';
-        
-        // Use standard icons for status
-        if (this.status === 'A') {
-            this.iconPath = new vscode.ThemeIcon('diff-added', new vscode.ThemeColor('gitDecoration.addedResourceForeground'));
-        } else if (this.status === 'M') {
-            this.iconPath = new vscode.ThemeIcon('diff-modified', new vscode.ThemeColor('gitDecoration.modifiedResourceForeground'));
-        } else if (this.status === 'D') {
-            this.iconPath = new vscode.ThemeIcon('diff-removed', new vscode.ThemeColor('gitDecoration.deletedResourceForeground'));
+        if (!node.isDirectory) {
+            this.contextValue = 'changeItem';
+            this.tooltip = `${node.fullPath} (${node.status})`;
+            this.command = {
+                command: 'branchlift.openDiff',
+                title: 'Open Diff',
+                arguments: [node.fullPath, node.status, node.compareBranch]
+            };
+            
+            if (node.status === 'A') {
+                this.iconPath = new vscode.ThemeIcon('diff-added', new vscode.ThemeColor('gitDecoration.addedResourceForeground'));
+            } else if (node.status === 'M') {
+                this.iconPath = new vscode.ThemeIcon('diff-modified', new vscode.ThemeColor('gitDecoration.modifiedResourceForeground'));
+            } else if (node.status === 'D') {
+                this.iconPath = new vscode.ThemeIcon('diff-removed', new vscode.ThemeColor('gitDecoration.deletedResourceForeground'));
+            }
+        } else {
+            this.iconPath = vscode.ThemeIcon.Folder;
         }
     }
-    
-    contextValue = 'changeItem';
+
+    get filePath() { return this.node.fullPath; }
+    get compareBranch() { return this.node.compareBranch!; }
 }
 
 export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
-    private _onDidChangeTreeData: vscode.EventEmitter<ChangeItem | undefined | void> = new vscode.EventEmitter<ChangeItem | undefined | void>();
-    readonly onDidChangeTreeData: vscode.Event<ChangeItem | undefined | void> = this._onDidChangeTreeData.event;
+    private _onDidChangeTreeData = new vscode.EventEmitter<ChangeItem | undefined | void>();
+    readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
-    private changes: { status: string, file: string }[] = [];
-    private compareBranch: string = '';
-
-    constructor() {}
+    private rootNodes: Map<string, ChangeNode> = new Map();
 
     refresh(compareBranch: string, changes: { status: string, file: string }[]): void {
-        this.compareBranch = compareBranch;
-        this.changes = changes;
+        this.rootNodes.clear();
+
+        for (const change of changes) {
+            // handle both forward and backslashes in paths just in case, Git usually returns forward slashes
+            const parts = change.file.split(/[/\\]/);
+            let currentLevel = this.rootNodes;
+            let currentPath = '';
+
+            for (let i = 0; i < parts.length; i++) {
+                const part = parts[i];
+                currentPath = currentPath ? `${currentPath}/${part}` : part;
+                const isFile = i === parts.length - 1;
+
+                if (!currentLevel.has(part)) {
+                    currentLevel.set(part, new ChangeNode(
+                        part,
+                        !isFile,
+                        currentPath,
+                        new Map(),
+                        isFile ? change.status : undefined,
+                        isFile ? compareBranch : undefined
+                    ));
+                }
+
+                currentLevel = currentLevel.get(part)!.children;
+            }
+        }
         this._onDidChangeTreeData.fire();
     }
 
@@ -50,29 +86,22 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
     }
 
     getChildren(element?: ChangeItem): Thenable<ChangeItem[]> {
-        if (!this.compareBranch || this.changes.length === 0) {
-            return Promise.resolve([]);
-        }
+        const nodesMap = element ? element.node.children : this.rootNodes;
+        
+        // Sort: folders first, then files alphabetically
+        const nodes = Array.from(nodesMap.values()).sort((a, b) => {
+            if (a.isDirectory !== b.isDirectory) {
+                return a.isDirectory ? -1 : 1;
+            }
+            return a.name.localeCompare(b.name);
+        });
 
-        if (element) {
-            return Promise.resolve([]); // No nested tree for now
-        } else {
-            const items = this.changes.map(change => {
-                const fileName = path.basename(change.file);
-                return new ChangeItem(
-                    fileName,
-                    change.status,
-                    change.file,
-                    this.compareBranch,
-                    vscode.TreeItemCollapsibleState.None,
-                    {
-                        command: 'branchlift.openDiff',
-                        title: 'Open Diff',
-                        arguments: [change.file, change.status, this.compareBranch]
-                    }
-                );
-            });
-            return Promise.resolve(items);
-        }
+        // Auto-expand all folders
+        const items = nodes.map(node => new ChangeItem(
+            node,
+            node.isDirectory ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None
+        ));
+
+        return Promise.resolve(items);
     }
 }

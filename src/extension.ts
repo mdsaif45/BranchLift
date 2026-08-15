@@ -65,7 +65,50 @@ export function activate(context: vscode.ExtensionContext) {
         }
     });
 
-    context.subscriptions.push(compareDisposable, openDiffDisposable, getFileDisposable);
+    // Command: Get Selected Lines
+    let getSelectedLinesDisposable = vscode.commands.registerCommand('branchlift.getSelectedLines', async () => {
+        const editor = vscode.window.activeTextEditor;
+        if (!editor || editor.document.uri.scheme !== 'branchlift') {
+            vscode.window.showErrorMessage('You must be in a BranchLift diff view to get selected lines.');
+            return;
+        }
+
+        const selection = editor.selection;
+        if (selection.isEmpty) {
+            vscode.window.showInformationMessage('No lines selected to transfer.');
+            return;
+        }
+
+        const textToTransfer = editor.document.getText(selection);
+        
+        // Reconstruct local file path
+        const safeFilePath = editor.document.uri.path.startsWith('/') ? editor.document.uri.path.substring(1) : editor.document.uri.path;
+        const localUri = vscode.Uri.file(path.join(workspaceRoot, safeFilePath));
+
+        try {
+            // Check if file exists, if not we create it (though usually it does since it's a diff)
+            await vscode.workspace.fs.stat(localUri);
+        } catch {
+            vscode.window.showErrorMessage(`Local file ${safeFilePath} does not exist.`);
+            return;
+        }
+
+        // Apply edit to local file at the exact same range
+        const edit = new vscode.WorkspaceEdit();
+        edit.replace(localUri, selection, textToTransfer);
+        
+        const success = await vscode.workspace.applyEdit(edit);
+        if (success) {
+            vscode.window.showInformationMessage(`Transferred lines to ${safeFilePath}. Please review the changes.`);
+            // Optionally open the local file so they can see the applied change
+            const doc = await vscode.workspace.openTextDocument(localUri);
+            await vscode.window.showTextDocument(doc, { preserveFocus: false, preview: false });
+        } else {
+            vscode.window.showErrorMessage('Failed to apply selected lines.');
+        }
+    });
+
+    context.subscriptions.push(compareDisposable, openDiffDisposable, getFileDisposable, getSelectedLinesDisposable);
 }
 
 export function deactivate() {}
