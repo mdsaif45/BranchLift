@@ -13,11 +13,56 @@
   "activationEvents": [],
   "main": "./dist/extension.js",
   "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "branchlift-explorer",
+          "title": "BranchLift",
+          "icon": "$(git-compare)"
+        }
+      ]
+    },
+    "views": {
+      "branchlift-explorer": [
+        {
+          "id": "branchlift.changes",
+          "name": "Changes"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "branchlift.compareBranch",
+          "when": "view == branchlift.changes",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "branchlift.getFile",
+          "when": "view == branchlift.changes && viewItem == changeItem",
+          "group": "inline"
+        }
+      ]
+    },
     "commands": [
       {
         "command": "branchlift.compareBranch",
-        "title": "BranchLift: Compare & Select Changes from Branch",
-        "category": "Git"
+        "title": "Compare & Select Changes from Branch",
+        "icon": "$(git-compare)",
+        "category": "BranchLift"
+      },
+      {
+        "command": "branchlift.openDiff",
+        "title": "Open Diff",
+        "category": "BranchLift"
+      },
+      {
+        "command": "branchlift.getFile",
+        "title": "Get Entire File",
+        "icon": "$(desktop-download)",
+        "category": "BranchLift"
       }
     ]
   },
