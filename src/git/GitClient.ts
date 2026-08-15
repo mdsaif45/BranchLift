@@ -37,9 +37,12 @@ export class GitClient {
         return this.execute('git rev-parse --abbrev-ref HEAD');
     }
 
-    async getChangedFiles(baseBranch: string, compareBranch: string): Promise<{ status: string, file: string }[]> {
-        // e.g., git diff --name-status main...feature
-        const output = await this.execute(`git diff --name-status ${baseBranch}...${compareBranch}`);
+    async getChangedFiles(baseBranch: string, compareBranch: string, filterPath?: string): Promise<{ status: string, file: string }[]> {
+        let command = `git diff --name-status ${baseBranch}...${compareBranch}`;
+        if (filterPath) {
+            command += ` -- "${filterPath}"`;
+        }
+        const output = await this.execute(command);
         if (!output) { return []; }
         
         return output.split('\n').map(line => {

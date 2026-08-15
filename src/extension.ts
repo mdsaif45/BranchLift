@@ -21,7 +21,7 @@ export function activate(context: vscode.ExtensionContext) {
     const contentProvider = new GitContentProvider(gitClient);
     context.subscriptions.push(vscode.workspace.registerTextDocumentContentProvider('branchlift', contentProvider));
 
-    // Command: Compare Branch
+    // Command: Compare Branch (Global)
     let compareDisposable = vscode.commands.registerCommand('branchlift.compareBranch', async () => {
         const branch = await selectBranch(gitClient);
         if (!branch) {
@@ -32,6 +32,26 @@ export function activate(context: vscode.ExtensionContext) {
         const changes = await gitClient.getChangedFiles(currentBranch, branch);
         
         changeTreeProvider.refresh(branch, changes);
+    });
+
+    // Command: Compare Folder (Context Menu)
+    let compareFolderDisposable = vscode.commands.registerCommand('branchlift.compareFolder', async (uri: vscode.Uri) => {
+        if (!uri) { return; }
+        
+        const branch = await selectBranch(gitClient);
+        if (!branch) { return; }
+
+        const currentBranch = await gitClient.getCurrentBranch();
+        
+        // Compute relative path for git diff filter
+        const filterPath = path.relative(workspaceRoot, uri.fsPath).replace(/\\/g, '/');
+        
+        const changes = await gitClient.getChangedFiles(currentBranch, branch, filterPath);
+        
+        changeTreeProvider.refresh(branch, changes);
+        
+        // Focus the BranchLift view
+        await vscode.commands.executeCommand('branchlift.changes.focus');
     });
 
     // Command: Open Diff
@@ -111,7 +131,7 @@ export function activate(context: vscode.ExtensionContext) {
         }
     });
 
-    context.subscriptions.push(compareDisposable, openDiffDisposable, getFileDisposable, getSelectedLinesDisposable);
+    context.subscriptions.push(compareDisposable, compareFolderDisposable, openDiffDisposable, getFileDisposable, getSelectedLinesDisposable);
 }
 
 export function deactivate() {}

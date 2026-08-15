@@ -51,12 +51,25 @@
           "when": "resourceScheme == branchlift",
           "group": "branchlift"
         }
+      ],
+      "explorer/context": [
+        {
+          "command": "branchlift.compareFolder",
+          "when": "explorerResourceIsFolder",
+          "group": "navigation"
+        }
       ]
     },
     "commands": [
       {
         "command": "branchlift.compareBranch",
         "title": "Compare & Select Changes from Branch",
+        "icon": "$(git-compare)",
+        "category": "BranchLift"
+      },
+      {
+        "command": "branchlift.compareFolder",
+        "title": "Compare with Branch...",
         "icon": "$(git-compare)",
         "category": "BranchLift"
       },

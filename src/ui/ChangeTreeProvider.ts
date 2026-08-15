@@ -72,7 +72,7 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
                         currentPath,
                         new Map(),
                         isFile ? change.status : undefined,
-                        isFile ? compareBranch : undefined
+                        compareBranch
                     ));
                 }
 
