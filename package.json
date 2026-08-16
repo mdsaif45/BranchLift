@@ -45,17 +45,17 @@
         {
           "command": "branchlift.clearSearch",
           "when": "view == branchlift.changes && branchlift.isSearching",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "branchlift.collapseAll",
           "when": "view == branchlift.changes && branchlift.isExpanded",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "branchlift.expandAll",
           "when": "view == branchlift.changes && !branchlift.isExpanded",
-          "group": "navigation@3"
+          "group": "navigation@4"
         }
       ],
       "view/item/context": [
