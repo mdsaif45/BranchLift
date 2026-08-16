@@ -81,6 +81,7 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
 
     setSearchQuery(query: string) {
         this.searchQuery = query.toLowerCase();
+        vscode.commands.executeCommand('setContext', 'branchlift.isSearching', this.searchQuery.length > 0);
         this.refresh(this.currentCompareBranch, this.currentChanges, true);
     }
 

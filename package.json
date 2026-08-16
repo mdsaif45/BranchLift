@@ -43,6 +43,11 @@
           "group": "navigation@2"
         },
         {
+          "command": "branchlift.clearSearch",
+          "when": "view == branchlift.changes && branchlift.isSearching",
+          "group": "navigation@2"
+        },
+        {
           "command": "branchlift.collapseAll",
           "when": "view == branchlift.changes && branchlift.isExpanded",
           "group": "navigation@3"
@@ -86,6 +91,12 @@
         "command": "branchlift.search",
         "title": "Search Changes",
         "icon": "$(search)",
+        "category": "BranchLift"
+      },
+      {
+        "command": "branchlift.clearSearch",
+        "title": "Clear Search",
+        "icon": "$(clear-all)",
         "category": "BranchLift"
       },
       {

@@ -65,6 +65,11 @@ export function activate(context: vscode.ExtensionContext) {
         inputBox.show();
     });
 
+    // Command: Clear Search
+    let clearSearchDisposable = vscode.commands.registerCommand('branchlift.clearSearch', () => {
+        changeTreeProvider.setSearchQuery('');
+    });
+
     // Command: Collapse All
     let collapseAllDisposable = vscode.commands.registerCommand('branchlift.collapseAll', () => {
         changeTreeProvider.setGlobalExpand(false);
@@ -181,7 +186,7 @@ export function activate(context: vscode.ExtensionContext) {
         }
     });
 
-    context.subscriptions.push(compareDisposable, collapseAllDisposable, expandAllDisposable, searchDisposable, compareFolderDisposable, openDiffDisposable, getFileDisposable, getSelectedLinesDisposable);
+    context.subscriptions.push(compareDisposable, clearSearchDisposable, collapseAllDisposable, expandAllDisposable, searchDisposable, compareFolderDisposable, openDiffDisposable, getFileDisposable, getSelectedLinesDisposable);
 }
 
 export function deactivate() {}
