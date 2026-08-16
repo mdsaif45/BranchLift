@@ -18,6 +18,7 @@ export class ChangeItem extends vscode.TreeItem {
         public readonly collapsibleState: vscode.TreeItemCollapsibleState
     ) {
         super(node.name, collapsibleState);
+        this.id = `${node.fullPath}|${collapsibleState}`;
         
         if (!node.isDirectory) {
             this.contextValue = 'changeItem';
