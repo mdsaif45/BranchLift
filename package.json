@@ -3,6 +3,7 @@
   "displayName": "BranchLift",
   "description": "Selective branch change transfer for VS Code - Get from Branch like JetBrains",
   "version": "0.0.1",
+  "icon": "resources/icon.png",
   "engines": {
     "vscode": "^1.80.0"
   },
