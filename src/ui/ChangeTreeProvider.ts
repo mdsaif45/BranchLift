@@ -53,13 +53,40 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
     private currentChanges: { status: string, file: string }[] = [];
     private currentCompareBranch: string = '';
     private searchQuery: string = '';
+    
+    private nodeStates = new Map<string, vscode.TreeItemCollapsibleState>();
+    private isGlobalExpanded = true;
+
+    setGlobalExpand(expanded: boolean) {
+        this.isGlobalExpanded = expanded;
+        this.nodeStates.clear();
+        this.refresh(this.currentCompareBranch, this.currentChanges, true);
+    }
+
+    handleCollapse(element: ChangeItem) {
+        const markCollapsed = (node: ChangeNode) => {
+            if (!node.isDirectory) return;
+            this.nodeStates.set(node.fullPath, vscode.TreeItemCollapsibleState.Collapsed);
+            for (const child of node.children.values()) {
+                markCollapsed(child);
+            }
+        };
+        markCollapsed(element.node);
+    }
+
+    handleExpand(element: ChangeItem) {
+        this.nodeStates.set(element.node.fullPath, vscode.TreeItemCollapsibleState.Expanded);
+    }
 
     setSearchQuery(query: string) {
         this.searchQuery = query.toLowerCase();
-        this.refresh(this.currentCompareBranch, this.currentChanges);
+        this.refresh(this.currentCompareBranch, this.currentChanges, true);
     }
 
-    refresh(compareBranch: string, changes: { status: string, file: string }[]): void {
+    refresh(compareBranch: string, changes: { status: string, file: string }[], keepState = false): void {
+        if (!keepState && this.currentCompareBranch !== compareBranch) {
+            this.nodeStates.clear();
+        }
         this.currentCompareBranch = compareBranch;
         this.currentChanges = changes;
         this.rootNodes.clear();
@@ -112,11 +139,20 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
             return a.name.localeCompare(b.name);
         });
 
-        // Auto-expand all folders -> Change to default collapsed
-        const items = nodes.map(node => new ChangeItem(
-            node,
-            node.isDirectory ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.None
-        ));
+        // Apply custom state logic
+        const items = nodes.map(node => {
+            if (!node.isDirectory) {
+                return new ChangeItem(node, vscode.TreeItemCollapsibleState.None);
+            }
+            
+            let state = this.nodeStates.get(node.fullPath);
+            if (state === undefined) {
+                state = this.isGlobalExpanded ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed;
+                this.nodeStates.set(node.fullPath, state);
+            }
+            
+            return new ChangeItem(node, state);
+        });
 
         return Promise.resolve(items);
     }
@@ -127,6 +163,6 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
             c.file !== filePath && !c.file.startsWith(filePath + '/')
         );
         // We call refresh directly to rebuild the tree with the filtered changes
-        this.refresh(this.currentCompareBranch, this.currentChanges);
+        this.refresh(this.currentCompareBranch, this.currentChanges, true);
     }
 }

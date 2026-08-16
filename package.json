@@ -41,6 +41,16 @@
           "command": "branchlift.search",
           "when": "view == branchlift.changes",
           "group": "navigation@2"
+        },
+        {
+          "command": "branchlift.collapseAll",
+          "when": "view == branchlift.changes && branchlift.isExpanded",
+          "group": "navigation@3"
+        },
+        {
+          "command": "branchlift.expandAll",
+          "when": "view == branchlift.changes && !branchlift.isExpanded",
+          "group": "navigation@3"
         }
       ],
       "view/item/context": [
@@ -76,6 +86,18 @@
         "command": "branchlift.search",
         "title": "Search Changes",
         "icon": "$(search)",
+        "category": "BranchLift"
+      },
+      {
+        "command": "branchlift.collapseAll",
+        "title": "Collapse All Folders",
+        "icon": "$(collapse-all)",
+        "category": "BranchLift"
+      },
+      {
+        "command": "branchlift.expandAll",
+        "title": "Expand All Folders",
+        "icon": "$(expand-all)",
         "category": "BranchLift"
       },
       {

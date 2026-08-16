@@ -14,8 +14,23 @@ export function activate(context: vscode.ExtensionContext) {
     const gitClient = new GitClient(workspaceRoot);
     const changeTreeProvider = new ChangeTreeProvider();
     
-    // Register the tree data provider
-    vscode.window.registerTreeDataProvider('branchlift.changes', changeTreeProvider);
+    // Create and register the tree view
+    const treeView = vscode.window.createTreeView('branchlift.changes', {
+        treeDataProvider: changeTreeProvider,
+        showCollapseAll: false // We use our own custom toggle
+    });
+    context.subscriptions.push(treeView);
+
+    // Initial context setup
+    vscode.commands.executeCommand('setContext', 'branchlift.isExpanded', true);
+
+    treeView.onDidCollapseElement(e => {
+        changeTreeProvider.handleCollapse(e.element);
+    });
+    
+    treeView.onDidExpandElement(e => {
+        changeTreeProvider.handleExpand(e.element);
+    });
 
     // Register content provider for Git files
     const contentProvider = new GitContentProvider(gitClient);
@@ -35,15 +50,31 @@ export function activate(context: vscode.ExtensionContext) {
     });
 
     // Command: Search
-    let searchDisposable = vscode.commands.registerCommand('branchlift.search', async () => {
-        const query = await vscode.window.showInputBox({
-            placeHolder: 'Search files, folders, or extensions...',
-            prompt: 'Enter text to filter the BranchLift tree'
+    let searchDisposable = vscode.commands.registerCommand('branchlift.search', () => {
+        const inputBox = vscode.window.createInputBox();
+        inputBox.placeholder = 'Search files, folders, or extensions...';
+        inputBox.prompt = 'Realtime filter for BranchLift tree';
+        
+        inputBox.onDidChangeValue(query => {
+            changeTreeProvider.setSearchQuery(query);
         });
         
-        if (query !== undefined) {
-            changeTreeProvider.setSearchQuery(query);
-        }
+        inputBox.onDidAccept(() => inputBox.hide());
+        inputBox.onDidHide(() => inputBox.dispose());
+        
+        inputBox.show();
+    });
+
+    // Command: Collapse All
+    let collapseAllDisposable = vscode.commands.registerCommand('branchlift.collapseAll', () => {
+        changeTreeProvider.setGlobalExpand(false);
+        vscode.commands.executeCommand('setContext', 'branchlift.isExpanded', false);
+    });
+
+    // Command: Expand All
+    let expandAllDisposable = vscode.commands.registerCommand('branchlift.expandAll', () => {
+        changeTreeProvider.setGlobalExpand(true);
+        vscode.commands.executeCommand('setContext', 'branchlift.isExpanded', true);
     });
 
     // Command: Compare Folder (Context Menu)
@@ -150,7 +181,7 @@ export function activate(context: vscode.ExtensionContext) {
         }
     });
 
-    context.subscriptions.push(compareDisposable, searchDisposable, compareFolderDisposable, openDiffDisposable, getFileDisposable, getSelectedLinesDisposable);
+    context.subscriptions.push(compareDisposable, collapseAllDisposable, expandAllDisposable, searchDisposable, compareFolderDisposable, openDiffDisposable, getFileDisposable, getSelectedLinesDisposable);
 }
 
 export function deactivate() {}
