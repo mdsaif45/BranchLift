@@ -1,0 +1,64 @@
+<UserControl x:Class="BranchLift.VisualStudio.ToolWindow.ChangesToolWindowControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:toolkit="clr-namespace:Microsoft.VisualStudio.PlatformUI;assembly=Microsoft.VisualStudio.Shell.15.0"
+             xmlns:local="clr-namespace:BranchLift.VisualStudio.ToolWindow"
+             mc:Ignorable="d"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             Background="{DynamicResource {x:Static toolkit:EnvironmentColors.ToolWindowBackgroundBrushKey}}"
+             Foreground="{DynamicResource {x:Static toolkit:EnvironmentColors.ToolWindowTextBrushKey}}"
+             d:DesignWidth="320" d:DesignHeight="480">
+    <UserControl.Resources>
+        <HierarchicalDataTemplate DataType="{x:Type local:ChangeNode}" ItemsSource="{Binding Children}">
+            <TextBlock Text="{Binding Name}" ToolTip="{Binding FullPath}" Margin="2,0"/>
+        </HierarchicalDataTemplate>
+    </UserControl.Resources>
+
+    <DockPanel>
+        <ToolBarTray DockPanel.Dock="Top">
+            <ToolBar>
+                <Button x:Name="CompareButton" ToolTip="Compare &amp; Select Changes from Branch" Click="OnCompareClicked">
+                    <TextBlock Text="Compare with Branch..." />
+                </Button>
+                <Separator />
+                <Button x:Name="SearchButton" ToolTip="Search Changes" Click="OnSearchClicked">
+                    <TextBlock Text="Search" />
+                </Button>
+                <Button x:Name="ClearSearchButton" ToolTip="Clear Search" Click="OnClearSearchClicked">
+                    <TextBlock Text="Clear" />
+                </Button>
+                <Separator />
+                <Button x:Name="ExpandAllButton" ToolTip="Expand All Folders" Click="OnExpandAllClicked">
+                    <TextBlock Text="Expand All" />
+                </Button>
+                <Button x:Name="CollapseAllButton" ToolTip="Collapse All Folders" Click="OnCollapseAllClicked">
+                    <TextBlock Text="Collapse All" />
+                </Button>
+            </ToolBar>
+        </ToolBarTray>
+
+        <TextBox x:Name="SearchBox" DockPanel.Dock="Top" Visibility="Collapsed"
+                 Margin="4" TextChanged="OnSearchTextChanged"
+                 ToolTip="Search files, folders, or extensions..." />
+
+        <TextBlock x:Name="StatusLabel" DockPanel.Dock="Top" Margin="6,2" FontStyle="Italic" />
+
+        <TreeView x:Name="ChangesTree" BorderThickness="0"
+                  Background="Transparent"
+                  MouseDoubleClick="OnItemDoubleClick">
+            <TreeView.ItemContainerStyle>
+                <Style TargetType="{x:Type TreeViewItem}">
+                    <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}" />
+                    <Setter Property="ContextMenu">
+                        <Setter.Value>
+                            <ContextMenu>
+                                <MenuItem Header="Get Entire File" Click="OnGetFileClicked" />
+                            </ContextMenu>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </TreeView.ItemContainerStyle>
+        </TreeView>
+    </DockPanel>
+</UserControl>
