@@ -3,3 +3,8 @@ out/
 dist/
 .vscode-test/
 *.vsix
+
+# Visual Studio extension build output
+bin/
+obj/
+.vs/

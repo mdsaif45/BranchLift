@@ -6,6 +6,7 @@ using Microsoft.VisualStudio.Editor;
 using Microsoft.VisualStudio.Shell;
 using Microsoft.VisualStudio.Shell.Interop;
 using Microsoft.VisualStudio.Text.Editor;
+using Microsoft.VisualStudio.TextManager.Interop;
 
 namespace BranchLift.VisualStudio.Commands
 {
@@ -34,7 +35,7 @@ namespace BranchLift.VisualStudio.Commands
             }
 
             activeView.GetBuffer(out var vsTextLines);
-            var persistFileFormat = vsTextLines as Microsoft.VisualStudio.OLE.Interop.IPersistFileFormat;
+            var persistFileFormat = vsTextLines as IPersistFileFormat;
             string activeFilePath = null;
             if (persistFileFormat != null)
             {

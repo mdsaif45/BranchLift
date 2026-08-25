@@ -2,7 +2,9 @@ using System;
 using System.ComponentModel.Design;
 using System.IO;
 using EnvDTE;
+using EnvDTE80;
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Threading;
 using Task = System.Threading.Tasks.Task;
 
 namespace BranchLift.VisualStudio.Commands
@@ -59,7 +61,7 @@ namespace BranchLift.VisualStudio.Commands
                 var workspaceRoot = BranchLiftPackage.Instance.WorkspaceRoot;
                 var relative = MakeRelativePath(workspaceRoot, folderPath);
                 await control.CompareWithFilterAsync(relative);
-            }).FireAndForget();
+            });
         }
 
         private bool TryGetSelectedFolderPath(out string folderPath)
@@ -67,7 +69,7 @@ namespace BranchLift.VisualStudio.Commands
             folderPath = null;
             ThreadHelper.ThrowIfNotOnUIThread();
 
-            if (!(Package.GetGlobalService(typeof(DTE)) is DTE dte))
+            if (!(Package.GetGlobalService(typeof(DTE)) is DTE2 dte))
             {
                 return false;
             }

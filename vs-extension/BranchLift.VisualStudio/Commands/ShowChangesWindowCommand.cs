@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel.Design;
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Threading;
 using Task = System.Threading.Tasks.Task;
 
 namespace BranchLift.VisualStudio.Commands
@@ -35,7 +36,7 @@ namespace BranchLift.VisualStudio.Commands
             ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
             {
                 await BranchLiftPackage.Instance.ShowChangesToolWindowAsync();
-            }).FireAndForget();
+            });
         }
     }
 }

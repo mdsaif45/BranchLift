@@ -1,6 +1,7 @@
 using System;
 using System.ComponentModel.Design;
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Threading;
 
 namespace BranchLift.VisualStudio.Commands
 {
@@ -34,7 +35,7 @@ namespace BranchLift.VisualStudio.Commands
             ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
             {
                 await GetSelectedLinesCommand.ExecuteAsync(_package, BranchLiftPackage.Instance.WorkspaceRoot);
-            }).FireAndForget();
+            });
         }
     }
 }
