@@ -5,7 +5,7 @@
     <DisplayName>BranchLift</DisplayName>
     <Description xml:space="preserve">Selective branch change transfer for Visual Studio - Get from Branch like JetBrains. Compare with another branch and pull individual files or selected lines into your current working tree.</Description>
     <MoreInfo>https://github.com/mdsaif45/BranchLift</MoreInfo>
-    <License>..\..\LICENSE</License>
+    <License>Resources\LICENSE.txt</License>
     <Icon>Resources\icon.png</Icon>
     <Tags>git, branch, diff, compare, merge, vcs, scm</Tags>
   </Metadata>
