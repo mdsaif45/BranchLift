@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using BranchLift.VisualStudio.Diff;
@@ -76,18 +77,18 @@ namespace BranchLift.VisualStudio.Commands
             var startLine = selection.Start.Position.GetContainingLine().LineNumber;
             var endLine = selection.End.Position.GetContainingLine().LineNumber;
 
+            var branchLines = SplitLines(wpfView.TextBuffer.CurrentSnapshot.GetText());
             var lines = File.ReadAllLines(localPath).ToList();
-            var replacement = selectedText.Replace("\r\n", "\n").TrimEnd('\n').Split('\n');
+            var replacement = SplitLines(selectedText);
 
-            // Line numbers come from the branch-side (read-only) buffer and are applied at the
-            // same line range in the working tree file, matching the VS Code extension's
-            // behavior. If the two files have diverged in length above the selection this can
-            // land on the wrong lines - review the result before committing. Clamp defensively
-            // so a mismatch never throws instead of silently applying at the nearest valid spot.
-            startLine = Math.Min(startLine, lines.Count);
-            var count = Math.Max(0, Math.Min(endLine - startLine + 1, lines.Count - startLine));
-            lines.RemoveRange(startLine, count);
-            lines.InsertRange(startLine, replacement);
+            // The selection's line numbers are only meaningful in the branch-side buffer.
+            // Translate them into the working tree's coordinate space via a diff alignment so
+            // the replacement lands where it belongs even when the files differ in length above
+            // the selection.
+            var (targetStart, targetLength) = LineMapper.MapRange(branchLines, lines, startLine, endLine);
+
+            lines.RemoveRange(targetStart, targetLength);
+            lines.InsertRange(targetStart, replacement);
 
             File.WriteAllLines(localPath, lines);
 
@@ -95,6 +96,22 @@ namespace BranchLift.VisualStudio.Commands
             dte?.ItemOperations.OpenFile(localPath);
 
             ShowMessage(serviceProvider, $"Transferred lines to {sourceFilePath}. Please review the changes.", isError: false);
+        }
+
+        /// <summary>
+        /// Splits text into lines without the trailing empty entry a final newline produces.
+        /// </summary>
+        private static List<string> SplitLines(string text)
+        {
+            var normalized = (text ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n');
+            var lines = normalized.Split('\n').ToList();
+
+            if (lines.Count > 0 && lines[lines.Count - 1].Length == 0)
+            {
+                lines.RemoveAt(lines.Count - 1);
+            }
+
+            return lines;
         }
 
         private static void ShowMessage(IServiceProvider serviceProvider, string message, bool isError = true)
