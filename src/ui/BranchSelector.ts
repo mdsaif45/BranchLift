@@ -11,12 +11,19 @@ export async function selectBranch(gitClient: GitClient): Promise<string | undef
     });
 
     const branches = await gitClient.getBranches();
+    if (branches.length === 0) {
+        throw new Error('This repository has no commits yet.');
+    }
     const currentBranch = await gitClient.getCurrentBranch();
 
     // Filter out the current branch since we usually don't compare against ourselves
     const items = branches
         .filter(b => b !== currentBranch)
         .map(b => ({ label: b, description: b.startsWith('origin/') ? 'Remote' : 'Local' }));
+
+    if (items.length === 0) {
+        throw new Error(`${currentBranch} is the only branch, so there is nothing to compare it with.`);
+    }
 
     const selected = await vscode.window.showQuickPick(items, {
         placeHolder: `Compare ${currentBranch} with...`,

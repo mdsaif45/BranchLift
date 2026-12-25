@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import * as path from 'path';
+import { Change } from '../git/GitClient';
 
 export class ChangeNode {
     constructor(
@@ -42,6 +42,13 @@ export class ChangeItem extends vscode.TreeItem {
         }
     }
 
+    /** The changed files this item stands for: itself, or every file shown under the folder. */
+    get changes(): Change[] {
+        const collect = (node: ChangeNode): Change[] => node.isDirectory
+            ? [...node.children.values()].flatMap(collect)
+            : [{ status: node.status!, file: node.fullPath }];
+        return collect(this.node);
+    }
     get filePath() { return this.node.fullPath; }
     get compareBranch() { return this.node.compareBranch!; }
 }
@@ -51,12 +58,23 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
     readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
 
     private rootNodes: Map<string, ChangeNode> = new Map();
-    private currentChanges: { status: string, file: string }[] = [];
+    private currentChanges: Change[] = [];
     private currentCompareBranch: string = '';
     private searchQuery: string = '';
     
     private nodeStates = new Map<string, vscode.TreeItemCollapsibleState>();
     private isGlobalExpanded = true;
+
+    /** How many changes there are, and how many of them match the search. */
+    get counts(): { total: number, shown: number } {
+        return { total: this.currentChanges.length, shown: this.filterChanges().length };
+    }
+
+    private filterChanges(): Change[] {
+        return this.searchQuery
+            ? this.currentChanges.filter(c => c.file.toLowerCase().includes(this.searchQuery))
+            : this.currentChanges;
+    }
 
     setGlobalExpand(expanded: boolean) {
         this.isGlobalExpanded = expanded;
@@ -85,7 +103,7 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
         this.refresh(this.currentCompareBranch, this.currentChanges, true);
     }
 
-    refresh(compareBranch: string, changes: { status: string, file: string }[], keepState = false): void {
+    refresh(compareBranch: string, changes: Change[], keepState = false): void {
         if (!keepState && this.currentCompareBranch !== compareBranch) {
             this.nodeStates.clear();
         }
@@ -93,14 +111,8 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
         this.currentChanges = changes;
         this.rootNodes.clear();
 
-        // Apply search filter if present
-        const filteredChanges = this.searchQuery
-            ? changes.filter(c => c.file.toLowerCase().includes(this.searchQuery))
-            : changes;
-
-        for (const change of filteredChanges) {
-            // handle both forward and backslashes in paths just in case, Git usually returns forward slashes
-            const parts = change.file.split(/[/\\]/);
+        for (const change of this.filterChanges()) {
+            const parts = change.file.split('/');
             let currentLevel = this.rootNodes;
             let currentPath = '';
 
@@ -159,11 +171,9 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
         return Promise.resolve(items);
     }
 
-    removeChange(filePath: string) {
-        // Remove exact file match, or any file that is inside the folder
-        this.currentChanges = this.currentChanges.filter(c => 
-            c.file !== filePath && !c.file.startsWith(filePath + '/')
-        );
+    removeChanges(changes: Change[]) {
+        const done = new Set(changes.map(c => c.file));
+        this.currentChanges = this.currentChanges.filter(c => !done.has(c.file));
         // We call refresh directly to rebuild the tree with the filtered changes
         this.refresh(this.currentCompareBranch, this.currentChanges, true);
     }

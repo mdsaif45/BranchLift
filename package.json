@@ -8,6 +8,15 @@
     "type": "git",
     "url": "https://github.com/mdsaif45/BranchLift.git"
   },
+  "keywords": [
+    "git",
+    "branch",
+    "diff",
+    "cherry-pick",
+    "merge",
+    "vcs",
+    "scm"
+  ],
   "icon": "resources/icon.png",
   "engines": {
     "vscode": "^1.80.0"
@@ -36,31 +45,106 @@
         }
       ]
     },
+    "viewsWelcome": [
+      {
+        "view": "branchlift.changes",
+        "when": "workspaceFolderCount == 0",
+        "contents": "Open a folder that is in a Git repository to compare it with another branch.\n[Open Folder](command:vscode.openFolder)"
+      },
+      {
+        "view": "branchlift.changes",
+        "when": "workspaceFolderCount != 0 && !branchlift.state",
+        "contents": "Take only the files or lines you need from another branch, without merging it.\n[Compare with Branch](command:branchlift.compareBranch)"
+      },
+      {
+        "view": "branchlift.changes",
+        "when": "branchlift.state == noRepo",
+        "contents": "This folder is not in a Git repository.\n[Open Folder](command:vscode.openFolder)\n[Try Again](command:branchlift.compareBranch)"
+      },
+      {
+        "view": "branchlift.changes",
+        "when": "branchlift.state == noGit",
+        "contents": "Git was not found. [Install Git](https://git-scm.com/downloads), then restart VS Code."
+      },
+      {
+        "view": "branchlift.changes",
+        "when": "branchlift.state == noChanges",
+        "contents": "There is nothing to take from this branch.\n[Compare with Another Branch](command:branchlift.compareBranch)"
+      },
+      {
+        "view": "branchlift.changes",
+        "when": "branchlift.state == noMatches",
+        "contents": "No changed file matches your search.\n[Clear Search](command:branchlift.clearSearch)"
+      },
+      {
+        "view": "branchlift.changes",
+        "when": "branchlift.state == done",
+        "contents": "You have taken every change in the list. Review them before you commit.\n[Open Source Control](command:workbench.view.scm)\n[Compare with Another Branch](command:branchlift.compareBranch)"
+      }
+    ],
     "menus": {
+      "commandPalette": [
+        {
+          "command": "branchlift.compareBranch",
+          "when": "workspaceFolderCount != 0"
+        },
+        {
+          "command": "branchlift.search",
+          "when": "branchlift.hasChanges"
+        },
+        {
+          "command": "branchlift.collapseAll",
+          "when": "branchlift.hasChanges"
+        },
+        {
+          "command": "branchlift.expandAll",
+          "when": "branchlift.hasChanges"
+        },
+        {
+          "command": "branchlift.clearSearch",
+          "when": "branchlift.isSearching"
+        },
+        {
+          "command": "branchlift.compareFolder",
+          "when": "false"
+        },
+        {
+          "command": "branchlift.openDiff",
+          "when": "false"
+        },
+        {
+          "command": "branchlift.getFile",
+          "when": "false"
+        },
+        {
+          "command": "branchlift.getSelectedLines",
+          "when": "resourceScheme == branchlift"
+        }
+      ],
       "view/title": [
         {
           "command": "branchlift.compareBranch",
-          "when": "view == branchlift.changes",
+          "when": "view == branchlift.changes && workspaceFolderCount != 0",
           "group": "navigation@1"
         },
         {
           "command": "branchlift.search",
-          "when": "view == branchlift.changes",
+          "when": "view == branchlift.changes && branchlift.hasChanges",
           "group": "navigation@2"
         },
         {
           "command": "branchlift.clearSearch",
-          "when": "view == branchlift.changes && branchlift.isSearching",
+          "when": "view == branchlift.changes && branchlift.hasChanges && branchlift.isSearching",
           "group": "navigation@3"
         },
         {
           "command": "branchlift.collapseAll",
-          "when": "view == branchlift.changes && branchlift.isExpanded",
+          "when": "view == branchlift.changes && branchlift.hasChanges && branchlift.isExpanded",
           "group": "navigation@4"
         },
         {
           "command": "branchlift.expandAll",
-          "when": "view == branchlift.changes && !branchlift.isExpanded",
+          "when": "view == branchlift.changes && branchlift.hasChanges && !branchlift.isExpanded",
           "group": "navigation@4"
         }
       ],
@@ -154,15 +238,16 @@
     "pretest": "npm run compile-tests && npm run compile && npm run lint",
     "check-types": "tsc --noEmit",
     "lint": "eslint src --ext ts",
-    "test": "node ./out/test/runTest.js"
+    "test": "node --test out/test/git.test.js"
   },
   "devDependencies": {
-    "@types/vscode": "^1.80.0",
     "@types/node": "18.x",
+    "@types/vscode": "^1.80.0",
     "@typescript-eslint/eslint-plugin": "^6.4.1",
     "@typescript-eslint/parser": "^6.4.1",
-    "eslint": "^8.47.0",
+    "@vscode/vsce": "^3.9.2",
     "esbuild": "^0.19.2",
+    "eslint": "^8.47.0",
     "npm-run-all": "^4.1.5",
     "typescript": "^5.1.6"
   }

@@ -1,0 +1,197 @@
+import { test, beforeEach, afterEach } from 'node:test';
+import * as assert from 'node:assert/strict';
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { GitClient, GitError } from '../git/GitClient';
+import { LineEdit, planLineTransfer } from '../git/lineTransfer';
+
+let root: string;
+let client: GitClient;
+
+const git = (...args: string[]) => execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', stdio: 'pipe' });
+const read = (file: string) => fs.readFileSync(path.join(root, file), 'utf8');
+const exists = (file: string) => fs.existsSync(path.join(root, file));
+const write = (file: string, content: string) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+    fs.writeFileSync(path.join(root, file), content);
+};
+const commit = (message: string) => { git('add', '-A'); git('commit', '-qm', message); };
+const status = () => git('status', '--porcelain', '--untracked-files=all').split('\n').filter(Boolean).sort();
+
+beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'branchlift-test-'));
+    git('init', '-q', '-b', 'main');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'Test');
+    git('config', 'core.autocrlf', 'false');
+    write('src/changed.txt', '\n\none\ntwo\n\n');
+    write('src/gone.txt', 'gone\n');
+    write('src/old.txt', 'a file that gets renamed\n');
+    write('src/café #1.txt', 'x\n');
+    write('src/[id].txt', 'x\n');
+    commit('base');
+    git('checkout', '-qb', 'feature');
+    write('src/changed.txt', '\n\none\ntwo feature\n\n');
+    write('src/added.txt', 'added\n');
+    write('src/café #1.txt', 'y\n');
+    write('src/[id].txt', 'y\n');
+    git('rm', '-q', 'src/gone.txt');
+    git('mv', 'src/old.txt', 'src/new.txt');
+    commit('feature');
+    git('checkout', '-q', 'main');
+    write('src/main-only.txt', 'only on main\n');
+    commit('main moves on');
+    client = new GitClient(root);
+});
+
+afterEach(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
+
+test('lists special file names as they are, and a rename as delete plus add', async () => {
+    const changes = await client.getChangedFiles('feature');
+    assert.deepEqual(changes.map(c => `${c.status} ${c.file}`).sort(), [
+        'A src/added.txt', 'A src/new.txt', 'D src/gone.txt', 'D src/old.txt',
+        'M src/[id].txt', 'M src/café #1.txt', 'M src/changed.txt'
+    ].sort());
+});
+
+test('getting a folder applies the listed changes and nothing else', async () => {
+    await client.getChanges('feature', await client.getChangedFiles('feature'));
+    assert.equal(read('src/main-only.txt'), 'only on main\n');
+    assert.equal(read('src/new.txt'), 'a file that gets renamed\n');
+    assert.equal(read('src/café #1.txt'), 'y\n');
+    assert.equal(read('src/[id].txt'), 'y\n');
+    assert.equal(exists('src/old.txt'), false);
+    assert.equal(exists('src/gone.txt'), false);
+    assert.equal(status().length, 7);
+});
+
+test('getting a file leaves its neighbours alone, and getting it twice is harmless', async () => {
+    const change = [{ status: 'D', file: 'src/gone.txt' }];
+    await client.getChanges('feature', change);
+    assert.deepEqual(status(), [' D src/gone.txt']);
+    git('add', '-A');
+    await client.getChanges('feature', change);
+});
+
+test('fails instead of deleting when the branch no longer has the file', async () => {
+    await assert.rejects(client.getChanges('feature', [{ status: 'M', file: 'src/main-only.txt' }]));
+    assert.equal(exists('src/main-only.txt'), true);
+});
+
+test('reports uncommitted, untracked and ignored files that would be lost, and deletions', async () => {
+    const changes = await client.getChangedFiles('feature');
+    assert.deepEqual(await client.getLosses(changes.filter(c => c.status !== 'D')), { uncommitted: [], deleted: [] });
+
+    write('src/changed.txt', 'my edit\n');
+    write('src/added.txt', 'mine, untracked\n');
+    write('src/new.txt', 'mine, ignored\n');
+    write('.gitignore', 'new.txt\n');
+    const losses = await client.getLosses(changes);
+    assert.deepEqual(losses.uncommitted.sort(), ['src/added.txt', 'src/changed.txt', 'src/new.txt']);
+    assert.deepEqual(losses.deleted.sort(), ['src/gone.txt', 'src/old.txt']);
+});
+
+test('handles more files than fit on one command line', async () => {
+    git('checkout', '-q', 'feature');
+    for (let i = 0; i < 600; i++) {
+        write(`many/${'long-name-'.repeat(8)}${i}.txt`, `${i}\n`);
+    }
+    commit('many');
+    git('checkout', '-q', 'main');
+    const changes = await client.getChangedFiles('feature', undefined);
+    assert.deepEqual((await client.getLosses(changes)).uncommitted, []);
+    await client.getChanges('feature', changes);
+    assert.equal(fs.readdirSync(path.join(root, 'many')).length, 600);
+});
+
+test('works when a subfolder of the repository is opened', async () => {
+    write('other/a.txt', 'x\n');
+    commit('other');
+    const sub = new GitClient(path.join(root, 'src'));
+    assert.equal(await sub.getRoot(), path.resolve(root));
+    const changes = await sub.getChangedFiles('feature', path.join(root, 'src'));
+    assert.equal(changes.length, 7);
+    assert.deepEqual(await sub.getChangedFiles('feature', path.join(root, 'other')), []);
+    await sub.getChanges('feature', [{ status: 'M', file: 'src/changed.txt' }]);
+    assert.equal(read('src/changed.txt'), '\n\none\ntwo feature\n\n');
+});
+
+test('returns branch content untrimmed', async () => {
+    assert.equal(await client.getFileContentFromBranch('feature', 'src/changed.txt'), '\n\none\ntwo feature\n\n');
+});
+
+test('branch names are never run as commands', async () => {
+    const names = ['x&md,pwned', 'x;touch${IFS}pwned', 'x$(touch${IFS}pwned)'];
+    for (const name of names) {
+        git('branch', name, 'feature');
+        const change = (await client.getChangedFiles(name)).filter(c => c.file === 'src/added.txt');
+        await client.getFileContentFromBranch(name, 'src/added.txt');
+        await client.getChanges(name, change);
+        assert.equal(read('src/added.txt'), 'added\n');
+        fs.rmSync(path.join(root, 'src/added.txt'));
+    }
+    assert.equal(exists('pwned'), false);
+});
+
+test('a git.exe inside the repository is not used', { skip: process.platform !== 'win32' }, async () => {
+    // Some shells set this, which would hide the problem being tested.
+    delete process.env.NoDefaultCurrentDirectoryInExePath;
+    fs.copyFileSync(path.join(process.env.SystemRoot!, 'System32', 'where.exe'), path.join(root, 'git.exe'));
+    assert.equal(await client.getCurrentBranch(), 'main');
+});
+
+test('lists branches without the origin/HEAD alias', async () => {
+    git('update-ref', 'refs/remotes/origin/main', 'main');
+    git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    assert.deepEqual((await client.getBranches()).sort(), ['feature', 'main', 'origin/main']);
+});
+
+test('explains why a folder or branch cannot be compared', async () => {
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'branchlift-outside-'));
+    await assert.rejects(new GitClient(outside).getRoot(), (e: GitError) => e.kind === 'noRepo');
+    fs.rmdirSync(outside);
+
+    git('checkout', '-q', '--orphan', 'unrelated');
+    commit('unrelated');
+    await assert.rejects(client.getChangedFiles('feature'), /no common history/);
+
+    const PATH = process.env.PATH;
+    process.env.PATH = '';
+    try {
+        await assert.rejects(client.getBranches(), (e: GitError) => e.kind === 'noGit');
+    } finally {
+        process.env.PATH = PATH;
+    }
+});
+
+/** Transfers branch lines (0-based) and returns the resulting local text. Letters are lines. */
+async function transfer(local: string, branch: string, ...selected: number[]): Promise<string> {
+    const localLines = local.split(' ');
+    const branchLines = branch.split(' ');
+    const edits: LineEdit[] = planLineTransfer(await client.diffLines(localLines, branchLines), branchLines, l => selected.includes(l));
+    for (const { start, end, lines } of [...edits].reverse()) {
+        localLines.splice(start, end - start, ...lines);
+    }
+    return localLines.join(' ');
+}
+
+test('selected lines land on the matching local lines', async () => {
+    assert.equal(await transfer('m n a b c d', 'a b X d', 2), 'm n a b X d', 'local file is longer above');
+    assert.equal(await transfer('a c', 'a N1 N2 c', 1, 2), 'a N1 N2 c', 'added lines');
+    assert.equal(await transfer('a c', 'a N1 N2 c', 2), 'a N2 c', 'one of the added lines');
+    assert.equal(await transfer('a 1 2 3 e', 'a X Y Z e', 1), 'a X 2 3 e', 'one line of a block keeps the rest');
+    assert.equal(await transfer('a 1 e', 'a X Y Z e', 1, 3), 'a X Z e', 'part of a longer block');
+    assert.equal(await transfer('a 1 2 3 e', 'a X e', 1), 'a X e', 'whole block replaces all of it');
+    assert.equal(await transfer('a b', 'a b', 0, 1), 'a b', 'same lines change nothing');
+    assert.equal(await transfer('a mine b', 'a b', 0, 1), 'a mine b', 'local-only lines are kept');
+    assert.equal(await transfer('a b', 'N a b M', 0, 3), 'N a b M', 'start and end of file');
+    assert.equal(await transfer('1 k 2', 'X k Y', 0, 2), 'X k Y', 'two blocks at once');
+});
+
+test('touching edits are merged', async () => {
+    const branchLines = ['a', 'X', 'Y', 'Z'];
+    const hunks = await client.diffLines(['a', '1', '2'], branchLines);
+    assert.deepEqual(planLineTransfer(hunks, branchLines, l => l === 2 || l === 3), [{ start: 2, end: 3, lines: ['Y', 'Z'] }]);
+});
