@@ -2,7 +2,7 @@
 
 All notable changes to the "branchlift" extension will be documented in this file.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-25
 ### Added
 - Start screen with a "Compare with Branch" button, and a clear message for every empty state.
 - The compared branches and the number of changed files are shown above the tree.

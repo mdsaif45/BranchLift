@@ -2,7 +2,7 @@
   "name": "branchlift",
   "displayName": "BranchLift",
   "description": "Selective branch change transfer for VS Code - Get from Branch like JetBrains",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "mdsaif45",
   "repository": {
     "type": "git",
