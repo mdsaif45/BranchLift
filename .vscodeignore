@@ -1,0 +1,8 @@
+# Ship only what is listed here, so notes and build output can never leak into the package.
+**
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE
+!dist/extension.js
+!resources/icon.png
