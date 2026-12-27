@@ -8,10 +8,10 @@ BranchLift is a lightweight, CLI-first VS Code extension inspired by JetBrains' 
 
 ## Features
 
-- **Nested Branch Changes Tree**: View a clean, hierarchical tree of the files added, modified, or deleted on another branch since it split from yours.
+- **Nested Branch Changes Tree**: View a clean, hierarchical tree of the files added, modified, or deleted on another branch since it split from yours. Files that are already the same in your working tree are left out.
 - **Get Entire File**: Hover over a file in the changes tree and click the download icon to replace your local version with the branch version. A renamed file appears as one deleted and one added file.
 - **Get Entire Folder**: Do the same on a folder to get every change listed under it. Files that are not listed are never touched.
-- **Get Selected Lines (Hunks)**: Open a diff view, highlight the lines you want on the branch side (left), right-click, and select **"Get Selected Lines"**. They replace the matching lines in your local file (right), even when line numbers differ. Whole lines are transferred, and lines that exist only in your file are kept unless you select the whole changed block that replaces them.
+- **Get Selected Lines (Hunks)**: Open a diff view, highlight the lines you want on the branch side (left), right-click, and select **"Get Selected Lines from Branch"**. They replace the matching lines in your local file (right), even when line numbers differ. Whole lines are transferred, and lines that exist only in your file are kept unless you select the whole changed block that replaces them. If VS Code shows the diff in one column, select your local lines instead. To get lines that are only on the branch, select from the line above them to the line below.
 - **Asks Before Losing Work**: You must confirm before uncommitted changes are overwritten or a file is deleted.
 - **Real-time Tree Filtering**: Click the search icon in the view's title bar and type to filter the list by file or folder name.
 

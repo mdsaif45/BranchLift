@@ -2,7 +2,7 @@
   "name": "branchlift",
   "displayName": "BranchLift",
   "description": "Selective branch change transfer for VS Code - Get from Branch like JetBrains",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "mdsaif45",
   "repository": {
     "type": "git",
@@ -118,7 +118,7 @@
         },
         {
           "command": "branchlift.getSelectedLines",
-          "when": "resourceScheme == branchlift"
+          "when": "branchlift.inDiff"
         }
       ],
       "view/title": [
@@ -158,8 +158,8 @@
       "editor/context": [
         {
           "command": "branchlift.getSelectedLines",
-          "when": "resourceScheme == branchlift",
-          "group": "branchlift"
+          "when": "branchlift.inDiff && isInDiffEditor",
+          "group": "navigation"
         }
       ],
       "explorer/context": [
@@ -220,7 +220,7 @@
       },
       {
         "command": "branchlift.getSelectedLines",
-        "title": "Get Selected Lines",
+        "title": "Get Selected Lines from Branch",
         "icon": "$(go-to-file)",
         "category": "BranchLift"
       }

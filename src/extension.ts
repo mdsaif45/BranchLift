@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { GitClient, GitError } from './git/GitClient';
-import { LineEdit, planLineTransfer } from './git/lineTransfer';
+import { LineEdit, branchLinesForLocal, planLineTransfer } from './git/lineTransfer';
 import { selectBranch } from './ui/BranchSelector';
 import { ChangeTreeProvider, ChangeItem } from './ui/ChangeTreeProvider';
 import { GitContentProvider, branchUri, emptyUri } from './ui/GitContentProvider';
@@ -19,6 +19,12 @@ function toTextEdit(document: vscode.TextDocument, { start, end, lines }: LineEd
     return start === 0
         ? vscode.TextEdit.replace(new vscode.Range(new vscode.Position(0, 0), endOfFile), lines.join('\n'))
         : vscode.TextEdit.replace(new vscode.Range(document.lineAt(start - 1).range.end, endOfFile), lines.map(l => '\n' + l).join(''));
+}
+
+/** The BranchLift diff in the active tab, if there is one. */
+function activeBranchDiff(): vscode.TabInputTextDiff | undefined {
+    const input = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+    return input instanceof vscode.TabInputTextDiff && input.original.scheme === 'branchlift' ? input : undefined;
 }
 
 function listFiles(files: string[]): string {
@@ -108,6 +114,14 @@ export function activate(context: vscode.ExtensionContext) {
     treeView.onDidExpandElement(e => {
         changeTreeProvider.handleExpand(e.element);
     });
+
+    // For the "Get Selected Lines" menu. resourceScheme cannot tell: in a diff it is that of the local file on both sides.
+    const updateInDiff = () => vscode.commands.executeCommand('setContext', 'branchlift.inDiff', !!activeBranchDiff());
+    context.subscriptions.push(
+        vscode.window.tabGroups.onDidChangeTabs(updateInDiff),
+        vscode.window.tabGroups.onDidChangeTabGroups(updateInDiff)
+    );
+    updateInDiff();
 
     // Register content provider for Git files
     const contentProvider = new GitContentProvider(gitClient);
@@ -216,7 +230,10 @@ export function activate(context: vscode.ExtensionContext) {
     // Command: Get Selected Lines
     const getSelectedLinesDisposable = vscode.commands.registerCommand('branchlift.getSelectedLines', async () => {
         const editor = vscode.window.activeTextEditor;
-        if (!editor || editor.document.uri.scheme !== 'branchlift') {
+        const diff = activeBranchDiff();
+        const editorUri = editor?.document.uri.toString();
+        const onBranchSide = editorUri === diff?.original.toString();
+        if (!editor || !diff || (!onBranchSide && editorUri !== diff.modified.toString())) {
             vscode.window.showErrorMessage('You must be in a BranchLift diff view to get selected lines.');
             return;
         }
@@ -227,8 +244,8 @@ export function activate(context: vscode.ExtensionContext) {
             return;
         }
 
-        const branchLines = documentLines(editor.document);
-        const filePath = editor.document.uri.path.substring(1);
+        const branchLines = documentLines(await vscode.workspace.openTextDocument(diff.original));
+        const filePath = diff.original.path.substring(1);
         const localUri = vscode.Uri.file(path.join(await gitClient.getRoot(), filePath));
 
         try {
@@ -245,9 +262,13 @@ export function activate(context: vscode.ExtensionContext) {
         const localDocument = await vscode.workspace.openTextDocument(localUri);
         const version = localDocument.version;
         const hunks = await gitClient.diffLines(documentLines(localDocument), branchLines);
-        const lineEdits = planLineTransfer(hunks, branchLines, isSelected);
+        const isCrossed = (line: number) => selections.some(s => s.start.line < line && s.end.line >= line);
+        const fromLocal = onBranchSide ? undefined : branchLinesForLocal(hunks, localDocument.lineCount, isSelected, isCrossed);
+        const lineEdits = planLineTransfer(hunks, branchLines, line => fromLocal ? fromLocal.has(line) : isSelected(line));
         if (lineEdits.length === 0) {
-            vscode.window.showInformationMessage('The selected lines are already the same in your local file.');
+            vscode.window.showInformationMessage(onBranchSide
+                ? 'The selected lines are already the same in your local file.'
+                : 'The branch has nothing new for the selected lines. To get lines that are only on the branch, select from the line above them to the line below.');
             return;
         }
         if (localDocument.version !== version) {
@@ -261,9 +282,11 @@ export function activate(context: vscode.ExtensionContext) {
         const success = await vscode.workspace.applyEdit(edit);
         if (success) {
             vscode.window.showInformationMessage(`Transferred lines to ${filePath}. Please review the changes.`);
-            // Open the local file at the first change so they can see it
-            const target = new vscode.Range(lineEdits[0].start, 0, lineEdits[0].start, 0);
-            await vscode.window.showTextDocument(localDocument, { preserveFocus: false, preview: false, selection: target });
+            if (onBranchSide) {
+                // Open the local file at the first change so they can see it
+                const target = new vscode.Range(lineEdits[0].start, 0, lineEdits[0].start, 0);
+                await vscode.window.showTextDocument(localDocument, { preserveFocus: false, preview: false, selection: target });
+            }
         } else {
             vscode.window.showErrorMessage('Failed to apply selected lines.');
         }

@@ -9,6 +9,12 @@ export interface Change {
     file: string;
 }
 
+/** A change with the file's mode and blob id on the branch. */
+interface BranchChange extends Change {
+    mode: string;
+    id: string;
+}
+
 /** A diff hunk between local and branch lines. Starts are 0-based. */
 export interface Hunk {
     localStart: number;
@@ -116,11 +122,14 @@ export class GitClient {
         return (await this.execute(this.workspaceRoot, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
     }
 
-    /** Changes made on compareBranch since it split from HEAD, optionally inside one folder. */
+    /**
+     * Changes made on compareBranch since it split from HEAD, optionally inside one folder.
+     * Changes that the local files already have are left out.
+     */
     async getChangedFiles(compareBranch: string, folder?: string): Promise<Change[]> {
         const root = await this.getRoot();
         // A rename is reported as a delete plus an add, so each half can be transferred.
-        const args = ['diff', '--name-status', '-z', '--no-renames', `HEAD...${compareBranch}`, '--'];
+        const args = ['diff', '--raw', '--no-abbrev', '-z', '--no-renames', `HEAD...${compareBranch}`, '--'];
         if (folder) {
             const prefix = (await this.execute(folder, ['rev-parse', '--show-prefix'])).replace(/\r?\n$/, '');
             if (prefix) {
@@ -128,13 +137,56 @@ export class GitClient {
             }
         }
 
-        // -z output is: status NUL path NUL status NUL path NUL ...
+        // -z output is: ":oldMode newMode oldId newId status" NUL path NUL ...
         const fields = (await this.execute(root, args)).split('\0');
-        const changes: Change[] = [];
+        const changes: BranchChange[] = [];
         for (let i = 0; i + 1 < fields.length; i += 2) {
-            changes.push({ status: fields[i], file: fields[i + 1] });
+            const [, mode, , id, status] = fields[i].split(' ');
+            changes.push({ status, file: fields[i + 1], mode, id });
         }
-        return changes;
+        const taken = await this.getTaken(root, changes);
+        return changes.filter(c => !taken.has(c.file)).map(({ status, file }) => ({ status, file }));
+    }
+
+    /** The files that are already the same locally as on the branch, committed or not. */
+    private async getTaken(root: string, changes: BranchChange[]): Promise<Set<string>> {
+        // Where file names ignore case, a rename from A.txt to a.txt is one file on disk under both
+        // names. Taking only the delete would lose it, so both halves always stay in the list.
+        const seen = new Set<string>();
+        const ambiguous = new Set<string>();
+        for (const { file } of changes) {
+            const name = file.toLowerCase();
+            (seen.has(name) ? ambiguous : seen).add(name);
+        }
+
+        const taken = new Set<string>();
+        const present: BranchChange[] = [];
+        await Promise.all(changes.filter(c => !ambiguous.has(c.file.toLowerCase())).map(async change => {
+            try {
+                const stat = await fs.lstat(path.join(root, change.file));
+                // Windows has no executable bit to compare. Links and submodules simply stay listed.
+                const sameMode = process.platform === 'win32' || ((stat.mode & 0o100) !== 0) === (change.mode === '100755');
+                if (change.status !== 'D' && stat.isFile() && change.mode.startsWith('100') && sameMode) {
+                    present.push(change);
+                }
+            } catch (e: any) {
+                if (change.status === 'D' && (e.code === 'ENOENT' || e.code === 'ENOTDIR')) {
+                    taken.add(change.file);
+                }
+            }
+        }));
+
+        // The first pass converts line endings as git add would. The second finds files that are
+        // stored with CRLF on the branch, which that conversion would make look different.
+        for (const option of [[], ['--no-filters']]) {
+            const rest = new Map(present.filter(c => !taken.has(c.file)).map(c => [c.file, c.id]));
+            for (const files of chunkPaths([...rest.keys()])) {
+                // A file that cannot be read stays in the list. It must not stop the comparison.
+                const ids = (await this.execute(root, ['hash-object', ...option, '--', ...files]).catch(() => '')).split('\n');
+                files.filter((file, i) => ids[i] === rest.get(file)).forEach(file => taken.add(file));
+            }
+        }
+        return taken;
     }
 
     /** Exact file content on the branch. Never trimmed: that would shift lines in the diff. */
