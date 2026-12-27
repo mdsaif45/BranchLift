@@ -169,8 +169,14 @@ test('works when a subfolder of the repository is opened', async () => {
     assert.equal(read('src/changed.txt'), '\n\none\ntwo feature\n\n');
 });
 
-test('returns branch content untrimmed', async () => {
-    assert.equal(await client.getFileContentFromBranch('feature', 'src/changed.txt'), '\n\none\ntwo feature\n\n');
+test('returns the exact bytes of a branch file', async () => {
+    assert.equal((await client.getFileContent('feature', 'src/changed.txt')).toString(), '\n\none\ntwo feature\n\n');
+    const bytes = Buffer.from([0xff, 0xfe, 0x41, 0x00, 0xe9, 0x00, 0x80, 0x0d]);
+    git('checkout', '-q', 'feature');
+    fs.writeFileSync(path.join(root, 'src/binary'), bytes);
+    commit('binary');
+    git('checkout', '-q', 'main');
+    assert.deepEqual(await client.getFileContent('feature', 'src/binary'), bytes);
 });
 
 test('branch names are never run as commands', async () => {
@@ -178,8 +184,10 @@ test('branch names are never run as commands', async () => {
     for (const name of names) {
         git('branch', name, 'feature');
         const change = (await client.getChangedFiles(name)).filter(c => c.file === 'src/added.txt');
-        await client.getFileContentFromBranch(name, 'src/added.txt');
+        await client.getFileContent(name, 'src/added.txt');
         await client.getChanges(name, change);
+        const branch = (await client.getBranches()).find(b => b.name === name)!;
+        assert.equal(await client.getCommit(branch), git('rev-parse', 'feature').trim());
         assert.equal(read('src/added.txt'), 'added\n');
         fs.rmSync(path.join(root, 'src/added.txt'));
     }
@@ -196,7 +204,72 @@ test('a git.exe inside the repository is not used', { skip: process.platform !==
 test('lists branches without the origin/HEAD alias', async () => {
     git('update-ref', 'refs/remotes/origin/main', 'main');
     git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
-    assert.deepEqual((await client.getBranches()).sort(), ['feature', 'main', 'origin/main']);
+    assert.deepEqual((await client.getBranches()).map(b => b.name).sort(), ['feature', 'main', 'origin/main']);
+});
+
+test('tells remote branches from local ones, whatever the remote is called', async () => {
+    git('update-ref', 'refs/remotes/upstream/dev', 'main');
+    git('branch', 'origin/local', 'main');
+    const remote = (await client.getBranches()).filter(b => b.isRemote).map(b => b.name);
+    assert.deepEqual(remote, ['upstream/dev']);
+});
+
+test('lists the most recently used branch first', async () => {
+    const at = (date: string, branch: string) => {
+        process.env.GIT_COMMITTER_DATE = date;
+        try {
+            git('checkout', '-q', '-b', branch, 'main');
+            git('commit', '-q', '--allow-empty', '-m', branch);
+        } finally {
+            delete process.env.GIT_COMMITTER_DATE;
+        }
+    };
+    at('2040-01-01T00:00:00Z', 'a-older');
+    at('2041-01-01T00:00:00Z', 'z-newer');
+    assert.deepEqual((await client.getBranches()).slice(0, 2).map(b => b.name), ['z-newer', 'a-older']);
+});
+
+test('a branch is not confused with a tag of the same name, and its loss is explained', async () => {
+    git('tag', 'feature', 'main');
+    const branch = (await client.getBranches()).find(b => b.ref === 'refs/heads/feature')!;
+    assert.equal(await client.getCommit(branch), git('rev-parse', 'refs/heads/feature').trim());
+    git('branch', '-D', 'feature');
+    await assert.rejects(client.getCommit(branch), /no longer exists/);
+});
+
+test('a comparison still works after its branch is deleted', async () => {
+    const commitId = git('rev-parse', 'feature').trim();
+    const changes = await client.getChangedFiles(commitId);
+    git('branch', '-D', 'feature');
+    await client.getChanges(commitId, changes);
+    assert.equal(read('src/new.txt'), 'a file that gets renamed\n');
+    assert.equal(exists('src/gone.txt'), false);
+});
+
+test('fetching finds new branches, and keeps and reports the ones deleted on the server', async () => {
+    const server = fs.mkdtempSync(path.join(os.tmpdir(), 'branchlift-server-'));
+    try {
+        execFileSync('git', ['init', '-q', '--bare', server]);
+        git('remote', 'add', 'origin', server);
+        git('remote', 'add', 'broken', path.join(server, 'missing'));
+        git('push', '-q', 'origin', 'main', 'feature');
+        git('push', '-q', server, ':feature', 'main:brand-new');
+        // The unreachable remote makes git report a failure, but the others are still fetched.
+        await client.fetch().catch(() => undefined);
+        const remote = (await client.getBranches()).filter(b => b.isRemote).map(b => b.name).sort();
+        assert.deepEqual(remote, ['origin/brand-new', 'origin/feature', 'origin/main']);
+        assert.deepEqual([...await client.getStaleBranches()], ['origin/feature']);
+    } finally {
+        fs.rmSync(server, { recursive: true, force: true, maxRetries: 5 });
+    }
+});
+
+test('finds the HEAD of a linked worktree', async () => {
+    assert.equal(path.resolve(await client.getGitDir()), path.join(fs.realpathSync.native(root), '.git'));
+    const tree = path.join(root, 'tree');
+    git('worktree', 'add', '-q', tree, 'feature');
+    const gitDir = await new GitClient(tree).getGitDir();
+    assert.equal(fs.readFileSync(path.join(gitDir, 'HEAD'), 'utf8').trim(), 'ref: refs/heads/feature');
 });
 
 test('explains why a folder or branch cannot be compared', async () => {

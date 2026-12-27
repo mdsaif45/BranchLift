@@ -2,7 +2,7 @@
   "name": "branchlift",
   "displayName": "BranchLift",
   "description": "Selective branch change transfer for VS Code - Get from Branch like JetBrains",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "publisher": "mdsaif45",
   "repository": {
     "type": "git",
@@ -25,7 +25,15 @@
     "SCM Providers",
     "Other"
   ],
-  "activationEvents": [],
+  "activationEvents": [
+    "onFileSystem:branchlift"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Comparing runs Git, which a repository can configure to run other programs. BranchLift waits until you trust the workspace."
+    }
+  },
   "main": "./dist/extension.js",
   "contributes": {
     "viewsContainers": {
@@ -53,7 +61,12 @@
       },
       {
         "view": "branchlift.changes",
-        "when": "workspaceFolderCount != 0 && !branchlift.state",
+        "when": "workspaceFolderCount != 0 && !isWorkspaceTrusted",
+        "contents": "Comparing branches runs Git in this folder, so trust the workspace first.\n[Manage Workspace Trust](command:workbench.trust.manage)"
+      },
+      {
+        "view": "branchlift.changes",
+        "when": "workspaceFolderCount != 0 && isWorkspaceTrusted && !branchlift.state",
         "contents": "Take only the files or lines you need from another branch, without merging it.\n[Compare with Branch](command:branchlift.compareBranch)"
       },
       {
@@ -86,7 +99,11 @@
       "commandPalette": [
         {
           "command": "branchlift.compareBranch",
-          "when": "workspaceFolderCount != 0"
+          "when": "workspaceFolderCount != 0 && isWorkspaceTrusted"
+        },
+        {
+          "command": "branchlift.refresh",
+          "when": "branchlift.hasComparison"
         },
         {
           "command": "branchlift.search",
@@ -117,6 +134,10 @@
           "when": "false"
         },
         {
+          "command": "branchlift.getFolder",
+          "when": "false"
+        },
+        {
           "command": "branchlift.getSelectedLines",
           "when": "branchlift.inDiff"
         }
@@ -124,35 +145,60 @@
       "view/title": [
         {
           "command": "branchlift.compareBranch",
-          "when": "view == branchlift.changes && workspaceFolderCount != 0",
+          "when": "view == branchlift.changes && workspaceFolderCount != 0 && isWorkspaceTrusted",
           "group": "navigation@1"
+        },
+        {
+          "command": "branchlift.refresh",
+          "when": "view == branchlift.changes && branchlift.hasComparison",
+          "group": "navigation@2"
         },
         {
           "command": "branchlift.search",
           "when": "view == branchlift.changes && branchlift.hasChanges",
-          "group": "navigation@2"
+          "group": "navigation@3"
         },
         {
           "command": "branchlift.clearSearch",
           "when": "view == branchlift.changes && branchlift.hasChanges && branchlift.isSearching",
-          "group": "navigation@3"
+          "group": "navigation@4"
         },
         {
           "command": "branchlift.collapseAll",
           "when": "view == branchlift.changes && branchlift.hasChanges && branchlift.isExpanded",
-          "group": "navigation@4"
+          "group": "navigation@5"
         },
         {
           "command": "branchlift.expandAll",
           "when": "view == branchlift.changes && branchlift.hasChanges && !branchlift.isExpanded",
-          "group": "navigation@4"
+          "group": "navigation@5"
         }
       ],
       "view/item/context": [
         {
           "command": "branchlift.getFile",
-          "when": "view == branchlift.changes && (viewItem == changeItem || viewItem == changeFolder)",
+          "when": "view == branchlift.changes && viewItem == changeItem",
           "group": "inline"
+        },
+        {
+          "command": "branchlift.getFolder",
+          "when": "view == branchlift.changes && viewItem == changeFolder",
+          "group": "inline"
+        },
+        {
+          "command": "branchlift.getFile",
+          "when": "view == branchlift.changes && viewItem == changeItem",
+          "group": "1_get"
+        },
+        {
+          "command": "branchlift.getFolder",
+          "when": "view == branchlift.changes && viewItem == changeFolder",
+          "group": "1_get"
+        },
+        {
+          "command": "branchlift.openDiff",
+          "when": "view == branchlift.changes && viewItem == changeItem",
+          "group": "2_open"
         }
       ],
       "editor/context": [
@@ -165,7 +211,7 @@
       "explorer/context": [
         {
           "command": "branchlift.compareFolder",
-          "when": "explorerResourceIsFolder",
+          "when": "explorerResourceIsFolder && isWorkspaceTrusted",
           "group": "navigation"
         }
       ]
@@ -175,6 +221,12 @@
         "command": "branchlift.compareBranch",
         "title": "Compare & Select Changes from Branch",
         "icon": "$(git-compare)",
+        "category": "BranchLift"
+      },
+      {
+        "command": "branchlift.refresh",
+        "title": "Refresh",
+        "icon": "$(refresh)",
         "category": "BranchLift"
       },
       {
@@ -215,6 +267,12 @@
       {
         "command": "branchlift.getFile",
         "title": "Get Entire File",
+        "icon": "$(desktop-download)",
+        "category": "BranchLift"
+      },
+      {
+        "command": "branchlift.getFolder",
+        "title": "Get Entire Folder",
         "icon": "$(desktop-download)",
         "category": "BranchLift"
       },

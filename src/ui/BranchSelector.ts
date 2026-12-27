@@ -1,34 +1,78 @@
 import * as vscode from 'vscode';
-import { GitClient } from '../git/GitClient';
+import { Branch, GitClient } from '../git/GitClient';
 
-export async function selectBranch(gitClient: GitClient): Promise<string | undefined> {
-    // Fetch in the background so local tracking branches are up to date
-    vscode.window.withProgress({
-        location: vscode.ProgressLocation.Window,
-        title: "Fetching remote branches...",
-    }, async () => {
-        await gitClient.fetch();
-    });
+interface BranchItem extends vscode.QuickPickItem {
+    branch: Branch;
+}
 
-    const branches = await gitClient.getBranches();
-    if (branches.length === 0) {
-        throw new Error('This repository has no commits yet.');
-    }
-    const currentBranch = await gitClient.getCurrentBranch();
+/** Lets the user pick a branch. The list opens at once, and updates when the fetch is done. */
+export async function selectBranch(client: GitClient): Promise<Branch | undefined> {
+    const list = async (stale = new Set<string>()): Promise<BranchItem[]> => {
+        const branches = await client.getBranches();
+        if (branches.length === 0) {
+            throw new Error('This repository has no commits yet.');
+        }
+        const currentBranch = await client.getCurrentBranch();
+        const isStale = (b: Branch) => b.isRemote && stale.has(b.name);
+        return branches
+            // Comparing a branch with itself has no use.
+            .filter(b => b.isRemote || b.name !== currentBranch)
+            .sort((a, b) => Number(isStale(a)) - Number(isStale(b)))
+            .map(branch => ({
+                label: branch.name,
+                description: [branch.isRemote ? 'Remote' : 'Local', isStale(branch) ? 'deleted on the server' : branch.age].join(', '),
+                branch
+            }));
+    };
 
-    // Filter out the current branch since we usually don't compare against ourselves
-    const items = branches
-        .filter(b => b !== currentBranch)
-        .map(b => ({ label: b, description: b.startsWith('origin/') ? 'Remote' : 'Local' }));
-
+    let items = await list();
+    const currentBranch = await client.getCurrentBranch();
+    // Offline, or without access, the branches that are already here still work.
+    const fetched = client.fetch().catch(() => undefined).then(() => client.getStaleBranches()).then(list);
     if (items.length === 0) {
-        throw new Error(`${currentBranch} is the only branch, so there is nothing to compare it with.`);
+        items = await fetched.catch(() => []);
+        if (items.length === 0) {
+            throw new Error(`${currentBranch} is the only branch, so there is nothing to compare it with.`);
+        }
     }
 
-    const selected = await vscode.window.showQuickPick(items, {
-        placeHolder: `Compare ${currentBranch} with...`,
-        matchOnDescription: true
+    const picker = vscode.window.createQuickPick<BranchItem>();
+    picker.placeholder = `Compare ${currentBranch} with...`;
+    picker.matchOnDescription = true;
+    picker.items = items;
+    picker.busy = true;
+
+    let isOpen = true;
+    fetched.catch(() => undefined).then(updated => {
+        if (!isOpen) {
+            return;
+        }
+        picker.busy = false;
+        if (updated && JSON.stringify(updated) !== JSON.stringify(items)) {
+            // Keep the highlighted branch, so that Enter still picks what the user is looking at.
+            const ref = picker.activeItems[0]?.branch.ref;
+            picker.keepScrollPosition = true;
+            picker.items = updated;
+            const active = updated.find(i => i.branch.ref === ref);
+            if (active) {
+                picker.activeItems = [active];
+            }
+        }
     });
 
-    return selected?.label;
+    return new Promise(resolve => {
+        picker.onDidAccept(() => {
+            const [selected] = picker.selectedItems;
+            if (selected) {
+                resolve(selected.branch);
+                picker.hide();
+            }
+        });
+        picker.onDidHide(() => {
+            isOpen = false;
+            resolve(undefined);
+            picker.dispose();
+        });
+        picker.show();
+    });
 }
