@@ -253,7 +253,9 @@ test('fetching finds new branches, and keeps and reports the ones deleted on the
         git('remote', 'add', 'origin', server);
         git('remote', 'add', 'broken', path.join(server, 'missing'));
         git('push', '-q', 'origin', 'main', 'feature');
-        git('push', '-q', server, ':feature', 'main:brand-new');
+        // Changed on the server itself: pushing by path also updates the local origin/* since Git 2.56.
+        execFileSync('git', ['-C', server, 'branch', '-q', 'brand-new', 'main']);
+        execFileSync('git', ['-C', server, 'update-ref', '-d', 'refs/heads/feature']);
         // The unreachable remote makes git report a failure, but the others are still fetched.
         await client.fetch().catch(() => undefined);
         const remote = (await client.getBranches()).filter(b => b.isRemote).map(b => b.name).sort();
