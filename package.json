@@ -1,12 +1,17 @@
 {
   "name": "branchlift",
   "displayName": "BranchLift",
-  "description": "Selective branch change transfer for VS Code - Get from Branch like JetBrains",
+  "description": "Take only the files, folders or lines you need from another Git branch, without merging. Like Get from Branch in JetBrains IDEs.",
   "version": "0.3.0",
   "publisher": "mdsaif45",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/mdsaif45/BranchLift.git"
+  },
+  "homepage": "https://github.com/mdsaif45/BranchLift#readme",
+  "bugs": {
+    "url": "https://github.com/mdsaif45/BranchLift/issues"
   },
   "keywords": [
     "git",
@@ -15,9 +20,18 @@
     "cherry-pick",
     "merge",
     "vcs",
-    "scm"
+    "scm",
+    "compare branches",
+    "get from branch",
+    "partial merge",
+    "jetbrains",
+    "intellij"
   ],
   "icon": "resources/icon.png",
+  "galleryBanner": {
+    "color": "#08121d",
+    "theme": "dark"
+  },
   "engines": {
     "vscode": "^1.80.0"
   },

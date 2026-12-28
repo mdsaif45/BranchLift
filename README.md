@@ -1,33 +1,68 @@
 # BranchLift
 
-<p align="center">
-  <img src="resources/icon.png" width="128" alt="BranchLift Logo">
-</p>
+**Take only the files, folders or lines you need from another Git branch, without merging it.**
 
-BranchLift is a lightweight, CLI-first VS Code extension inspired by JetBrains' popular **"Compare with Branch" -> "Get from Branch"** workflow. It allows you to seamlessly selectively transfer files, folders, and specific code hunks from any other Git branch directly into your current working tree.
+If you know "Compare with Branch" and "Get from Branch" from JetBrains IDEs, this brings that workflow to VS Code.
 
-## Features
+![Comparing with a branch, taking one line from a diff, then taking a whole file](images/demo.gif)
 
-- **Nested Branch Changes Tree**: View a clean, hierarchical tree of the files added, modified, or deleted on another branch since it split from yours. Files that are already the same in your working tree are left out.
-- **Get Entire File**: Hover over a file in the changes tree and click the download icon, or right-click the file, to replace your local version with the branch version. A renamed file appears as one deleted and one added file.
-- **Get Entire Folder**: Do the same on a folder to get every change listed under it. Files that are not listed are never touched.
-- **Get Selected Lines (Hunks)**: Open a diff view, highlight the lines you want on the branch side (left), right-click, and select **"Get Selected Lines from Branch"**. They replace the matching lines in your local file (right), even when line numbers differ. Whole lines are transferred, and lines that exist only in your file are kept unless you select the whole changed block that replaces them. If VS Code shows the diff in one column, select your local lines instead. To get lines that are only on the branch, select from the line above them to the line below.
-- **Asks Before Losing Work**: You must confirm before uncommitted changes are overwritten or a file is deleted.
-- **Real-time Tree Filtering**: Click the search icon in the view's title bar and type to filter the list by file or folder name.
+## When it helps
 
-## Usage
+- You need one fix from a colleague's branch, but not the rest of it.
+- A commit mixes things you want with things you don't, so a cherry-pick takes too much.
+- You are splitting a large branch into smaller pull requests.
 
-1. Open the **BranchLift** view from your Activity Bar.
-2. Click **Compare with Branch**, or the compare icon in the view's title bar.
-3. Select the branch you want to pull changes from. The most recently used ones come first. BranchLift runs `git fetch` in the background and updates the list when it is done. If you are offline, it uses the branches you already have.
-4. Explore the nested tree of differences. Click on any file to open a Diff view. The tree refreshes when you switch branches or commit; after other edits, click the refresh icon.
-5. Hover over files or folders and click the download icon to pull them in entirely, or select code within the diff and right-click to pull just that specific block!
+## Quick start
+
+1. Open the **BranchLift** view in the Activity Bar and click **Compare with Branch**.
+2. Pick a branch. The view lists the files that were added, changed or deleted on it since it split from yours.
+3. Take what you need:
+   - **A file or folder:** hover over it and click the download icon, or right-click it.
+   - **Some lines:** click the file, select lines on the branch side (left), right-click and choose **Get Selected Lines from Branch**.
+4. Review the changes and commit them as your own. Nothing is committed for you.
+
+## Take only some lines
+
+![A diff with three lines selected and "Get Selected Lines from Branch" in the right-click menu](images/get-lines.png)
+
+The selected lines replace the matching lines in your file, even when the line numbers differ.
+
+- Whole lines are taken, even if you select part of a line.
+- Lines that exist only in your file are kept, unless you select the whole changed block that replaces them.
+- If VS Code shows the diff in one column, select your local lines instead. To get lines that are only on the branch, select from the line above them to the line below.
+
+## Your work is safe
+
+![A confirmation that lists the uncommitted file that would be overwritten](images/confirm.png)
+
+- BranchLift asks before it overwrites uncommitted changes or deletes a file.
+- Getting a folder changes only the files listed under it.
+- If the text of a file cannot be read correctly, nothing is written.
+
+## Find the right branch
+
+![The branch list, with the most recently used branches first and their age](images/branches.png)
+
+Local and remote branches are listed with the most recently used first. BranchLift runs `git fetch` in the background and adds new branches while the list is open. If you are offline, it uses the branches you already have.
+
+## Good to know
+
+- Files that are already the same in your working tree are not listed.
+- A renamed file appears as one deleted and one added file.
+- The list refreshes when you switch branches, commit or merge. After other edits, click the refresh icon.
+- Click the search icon to filter the list by file or folder name.
+- You can also right-click a folder in the Explorer and choose **Compare with Branch...** to compare only that folder.
+- BranchLift has no account and no telemetry. It only runs the Git you have installed, which contacts your own remotes.
 
 ## Requirements
 
-- VS Code version `1.80.0` or higher.
-- Git 2.23 or higher must be installed and accessible in your system's PATH.
+- VS Code 1.80 or higher.
+- Git 2.23 or higher, installed and on your system's PATH.
+
+## Problems and ideas
+
+Please [open an issue](https://github.com/mdsaif45/BranchLift/issues). Changes are listed in the [change log](CHANGELOG.md).
 
 ## License
 
-This extension is licensed under the [MIT License](LICENSE).
+[MIT](LICENSE)
