@@ -2,6 +2,14 @@
 
 All notable changes to the "branchlift" extension will be documented in this file.
 
+## [0.2.1] - 2026-12-27
+### Changed
+- "Get Selected Lines" is now called "Get Selected Lines from Branch". It also works on the local side of the diff, so it can be used when VS Code shows the diff in one column.
+- Files that are already the same as on the branch are no longer listed.
+
+### Fixed
+- "Get Selected Lines" was missing from the right-click menu and the Command Palette for files that exist on both branches.
+
 ## [0.2.0] - 2026-12-25
 ### Added
 - Start screen with a "Compare with Branch" button, and a clear message for every empty state.

@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { GitClient, GitError } from '../git/GitClient';
-import { LineEdit, planLineTransfer } from '../git/lineTransfer';
+import { LineEdit, branchLinesForLocal, planLineTransfer } from '../git/lineTransfer';
 
 let root: string;
 let client: GitClient;
@@ -73,6 +73,57 @@ test('getting a file leaves its neighbours alone, and getting it twice is harmle
     assert.deepEqual(status(), [' D src/gone.txt']);
     git('add', '-A');
     await client.getChanges('feature', change);
+});
+
+const listed = async (branch = 'feature') => (await client.getChangedFiles(branch)).map(c => `${c.status} ${c.file}`).sort();
+
+test('files that are already taken are not listed again', async () => {
+    const all = await listed();
+    const take = ['src/added.txt', 'src/gone.txt', 'src/café #1.txt'];
+    await client.getChanges('feature', (await client.getChangedFiles('feature')).filter(c => take.includes(c.file)));
+    const rest = all.filter(c => !take.includes(c.substring(2)));
+    assert.equal(rest.length, 4);
+    assert.deepEqual(await listed(), rest, 'not committed yet');
+    commit('taken');
+    assert.deepEqual(await listed(), rest, 'committed');
+
+    write('src/added.txt', 'edited since\n');
+    write('src/gone.txt', 'back again\n');
+    write('src/changed.txt', 'my edit\n');
+    assert.deepEqual(await listed(), all.filter(c => c !== 'M src/café #1.txt'), 'different again');
+});
+
+test('line endings do not make a taken file look different', async () => {
+    git('checkout', '-q', 'feature');
+    write('src/crlf.txt', 'stored with CRLF\r\n');
+    commit('crlf');
+    git('checkout', '-q', 'main');
+    git('config', 'core.autocrlf', 'true');
+    await client.getChanges('feature', await client.getChangedFiles('feature'));
+    assert.equal(read('src/added.txt'), 'added\r\n');
+    assert.equal(read('src/crlf.txt'), 'stored with CRLF\r\n');
+    assert.deepEqual(await listed(), []);
+});
+
+test('a rename that only changes case always lists both halves', async () => {
+    git('checkout', '-q', 'feature');
+    git('mv', 'src/changed.txt', 'src/Changed.txt');
+    commit('case');
+    git('checkout', '-q', 'main');
+    write('src/changed.txt', '\n\none\ntwo feature\n\n');
+    const both = (await listed()).filter(c => /changed/i.test(c));
+    assert.deepEqual(both, ['A src/Changed.txt', 'D src/changed.txt']);
+});
+
+test('a file that only became executable is still listed', { skip: process.platform === 'win32' }, async () => {
+    git('checkout', '-q', 'feature');
+    fs.chmodSync(path.join(root, 'src/new.txt'), 0o755);
+    commit('chmod');
+    git('checkout', '-q', 'main');
+    write('src/new.txt', 'a file that gets renamed\n');
+    assert.ok((await listed()).includes('A src/new.txt'));
+    fs.chmodSync(path.join(root, 'src/new.txt'), 0o755);
+    assert.ok(!(await listed()).includes('A src/new.txt'));
 });
 
 test('fails instead of deleting when the branch no longer has the file', async () => {
@@ -188,6 +239,31 @@ test('selected lines land on the matching local lines', async () => {
     assert.equal(await transfer('a mine b', 'a b', 0, 1), 'a mine b', 'local-only lines are kept');
     assert.equal(await transfer('a b', 'N a b M', 0, 3), 'N a b M', 'start and end of file');
     assert.equal(await transfer('1 k 2', 'X k Y', 0, 2), 'X k Y', 'two blocks at once');
+});
+
+/** Like transfer, but selects from one local line to another, as in a one-column diff. */
+async function transferFromLocal(local: string, branch: string, first: number, last: number, toNextLine = false): Promise<string> {
+    const localLines = local.split(' ');
+    const branchLines = branch.split(' ');
+    const hunks = await client.diffLines(localLines, branchLines);
+    const end = toNextLine ? last + 1 : last;
+    const lines = branchLinesForLocal(hunks, localLines.length, l => l >= first && l <= last, l => first < l && end >= l);
+    for (const edit of planLineTransfer(hunks, branchLines, l => lines.has(l)).reverse()) {
+        localLines.splice(edit.start, edit.end - edit.start, ...edit.lines);
+    }
+    return localLines.join(' ');
+}
+
+test('selecting local lines gets the branch version of them', async () => {
+    assert.equal(await transferFromLocal('m a 1 c 2', 'a X c Y', 2, 2), 'm a X c 2', 'changed line, others stay');
+    assert.equal(await transferFromLocal('a 1 2 3 e', 'a X Y Z e', 2, 2), 'a 1 Y 3 e', 'one line of a block');
+    assert.equal(await transferFromLocal('a 1 e', 'a X Y Z e', 1, 1), 'a X Y Z e', 'whole block, longer on the branch');
+    assert.equal(await transferFromLocal('a b', 'a N1 N2 b', 0, 1), 'a N1 N2 b', 'lines only on the branch');
+    assert.equal(await transferFromLocal('a b', 'a N1 N2 b', 0, 0, true), 'a N1 N2 b', 'selection ends where the next line starts');
+    assert.equal(await transferFromLocal('a b', 'a N1 N2 b', 1, 1), 'a b', 'the line below alone does not get them');
+    assert.equal(await transferFromLocal('a b', 'N a b', 0, 0), 'N a b', 'added at the start of the file');
+    assert.equal(await transferFromLocal('a b', 'a b N', 1, 1), 'a b N', 'added at the end of the file');
+    assert.equal(await transferFromLocal('a mine b', 'a b', 0, 2), 'a mine b', 'local-only lines are kept');
 });
 
 test('touching edits are merged', async () => {
