@@ -1,5 +1,18 @@
 import * as vscode from 'vscode';
-import { Change } from '../git/GitClient';
+import { Branch, Change, GitClient } from '../git/GitClient';
+
+/** What the tree shows: the changes on a branch, at the commit it was on when it was compared. */
+export interface Comparison {
+    client: GitClient;
+    root: string;
+    branch: Branch;
+    commit: string;
+    /** Set when only this folder was compared. */
+    folder?: string;
+    /** Such as "main ← feature". */
+    summary: string;
+    hadChanges: boolean;
+}
 
 export class ChangeNode {
     constructor(
@@ -7,14 +20,14 @@ export class ChangeNode {
         public isDirectory: boolean,
         public fullPath: string,
         public children: Map<string, ChangeNode> = new Map(),
-        public status?: string,
-        public compareBranch?: string
+        public status?: string
     ) {}
 }
 
 export class ChangeItem extends vscode.TreeItem {
     constructor(
         public readonly node: ChangeNode,
+        public readonly comparison: Comparison,
         public readonly collapsibleState: vscode.TreeItemCollapsibleState
     ) {
         super(node.name, collapsibleState);
@@ -26,7 +39,7 @@ export class ChangeItem extends vscode.TreeItem {
             this.command = {
                 command: 'branchlift.openDiff',
                 title: 'Open Diff',
-                arguments: [node.fullPath, node.status, node.compareBranch]
+                arguments: [this]
             };
             
             if (node.status === 'A') {
@@ -50,7 +63,7 @@ export class ChangeItem extends vscode.TreeItem {
         return collect(this.node);
     }
     get filePath() { return this.node.fullPath; }
-    get compareBranch() { return this.node.compareBranch!; }
+    get status() { return this.node.status; }
 }
 
 export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
@@ -59,11 +72,15 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
 
     private rootNodes: Map<string, ChangeNode> = new Map();
     private currentChanges: Change[] = [];
-    private currentCompareBranch: string = '';
+    private comparison: Comparison | undefined;
     private searchQuery: string = '';
-    
+
     private nodeStates = new Map<string, vscode.TreeItemCollapsibleState>();
     private isGlobalExpanded = true;
+
+    get query(): string {
+        return this.searchQuery;
+    }
 
     /** How many changes there are, and how many of them match the search. */
     get counts(): { total: number, shown: number } {
@@ -79,7 +96,7 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
     setGlobalExpand(expanded: boolean) {
         this.isGlobalExpanded = expanded;
         this.nodeStates.clear();
-        this.refresh(this.currentCompareBranch, this.currentChanges, true);
+        this.rebuild();
     }
 
     handleCollapse(element: ChangeItem) {
@@ -100,15 +117,20 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
     setSearchQuery(query: string) {
         this.searchQuery = query.toLowerCase();
         vscode.commands.executeCommand('setContext', 'branchlift.isSearching', this.searchQuery.length > 0);
-        this.refresh(this.currentCompareBranch, this.currentChanges, true);
+        this.rebuild();
     }
 
-    refresh(compareBranch: string, changes: Change[], keepState = false): void {
-        if (!keepState && this.currentCompareBranch !== compareBranch) {
+    /** Shows a comparison, or nothing. Folders stay open or closed while the branch is the same. */
+    show(comparison: Comparison | undefined, changes: Change[]): void {
+        if (this.comparison?.root !== comparison?.root || this.comparison?.branch.ref !== comparison?.branch.ref) {
             this.nodeStates.clear();
         }
-        this.currentCompareBranch = compareBranch;
+        this.comparison = comparison;
         this.currentChanges = changes;
+        this.rebuild();
+    }
+
+    private rebuild(): void {
         this.rootNodes.clear();
 
         for (const change of this.filterChanges()) {
@@ -127,8 +149,7 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
                         !isFile,
                         currentPath,
                         new Map(),
-                        isFile ? change.status : undefined,
-                        compareBranch
+                        isFile ? change.status : undefined
                     ));
                 }
 
@@ -143,6 +164,10 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
     }
 
     getChildren(element?: ChangeItem): Thenable<ChangeItem[]> {
+        const comparison = this.comparison;
+        if (!comparison) {
+            return Promise.resolve([]);
+        }
         const nodesMap = element ? element.node.children : this.rootNodes;
         
         // Sort: folders first, then files alphabetically
@@ -156,7 +181,7 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
         // Apply custom state logic
         const items = nodes.map(node => {
             if (!node.isDirectory) {
-                return new ChangeItem(node, vscode.TreeItemCollapsibleState.None);
+                return new ChangeItem(node, comparison, vscode.TreeItemCollapsibleState.None);
             }
             
             let state = this.nodeStates.get(node.fullPath);
@@ -165,7 +190,7 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
                 this.nodeStates.set(node.fullPath, state);
             }
             
-            return new ChangeItem(node, state);
+            return new ChangeItem(node, comparison, state);
         });
 
         return Promise.resolve(items);
@@ -174,7 +199,6 @@ export class ChangeTreeProvider implements vscode.TreeDataProvider<ChangeItem> {
     removeChanges(changes: Change[]) {
         const done = new Set(changes.map(c => c.file));
         this.currentChanges = this.currentChanges.filter(c => !done.has(c.file));
-        // We call refresh directly to rebuild the tree with the filtered changes
-        this.refresh(this.currentCompareBranch, this.currentChanges, true);
+        this.rebuild();
     }
 }

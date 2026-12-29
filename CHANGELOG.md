@@ -2,6 +2,27 @@
 
 All notable changes to the "branchlift" extension will be documented in this file.
 
+## [0.3.0] - 2026-12-27
+### Added
+- Refresh button. The list also refreshes by itself after a branch switch, commit or merge, also from a terminal.
+- The comparison and open diffs come back after the window is reloaded.
+- Right-click menu on files and folders in the list.
+- Images open as a preview or a side-by-side comparison.
+- With several repositories in one window, BranchLift asks which one to compare.
+- In Restricted Mode the panel explains that the workspace must be trusted first.
+
+### Changed
+- The branch list shows the most recently used branches first, with their age. It updates while open when the fetch finds new branches, and marks branches that were deleted on the server.
+- Fetching no longer removes remote branches from your repository.
+- A new comparison starts without the previous search, and the search box opens with its current text.
+
+### Fixed
+- "Get Selected Lines from Branch" wrote garbled text to files that are not UTF-8. Branch files are now read with the same encoding settings as local files. If the text still cannot be read, nothing is written.
+- Comparing a folder of a second repository in the same window compared, and changed, the first one.
+- Deleting or moving a branch after comparing no longer shows its files as empty.
+- Branches of remotes that are not called "origin" are no longer labelled "Local".
+- The button on a folder is now called "Get Entire Folder".
+
 ## [0.2.1] - 2026-12-27
 ### Changed
 - "Get Selected Lines" is now called "Get Selected Lines from Branch". It also works on the local side of the diff, so it can be used when VS Code shows the diff in one column.

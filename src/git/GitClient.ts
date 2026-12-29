@@ -9,6 +9,16 @@ export interface Change {
     file: string;
 }
 
+export interface Branch {
+    /** The full ref name, such as refs/heads/main. It never means a tag or a file. */
+    ref: string;
+    /** The name people use, such as main or origin/main. */
+    name: string;
+    isRemote: boolean;
+    /** Age of the last commit, such as "2 days ago". */
+    age: string;
+}
+
 /** A change with the file's mode and blob id on the branch. */
 interface BranchChange extends Change {
     mode: string;
@@ -62,23 +72,28 @@ function chunkPaths(files: string[]): string[][] {
 export class GitClient {
     private root: Promise<string> | undefined;
 
-    constructor(private readonly workspaceRoot: string) {}
+    /** Works in the repository that contains this folder. */
+    constructor(private readonly folder: string) {}
 
     /**
      * Runs git without a shell, so branch and file names can never be read as commands.
      * The folder goes through -C rather than cwd, because Windows looks for git.exe in cwd
      * before PATH and an opened repository could ship its own.
      */
-    private execute(cwd: string, args: string[], okExitCodes = [0]): Promise<string> {
+    private async execute(cwd: string, args: string[], okExitCodes = [0]): Promise<string> {
+        return (await this.executeRaw(cwd, args, okExitCodes)).toString('utf8');
+    }
+
+    private executeRaw(cwd: string, args: string[], okExitCodes = [0]): Promise<Buffer> {
         return new Promise((resolve, reject) => {
             execFile(
                 'git',
                 ['-C', cwd, '--literal-pathspecs', ...args],
                 // English messages, because toGitError reads them.
-                { maxBuffer: 1024 * 1024 * 100, windowsHide: true, env: { ...process.env, LC_ALL: 'C' } },
+                { encoding: 'buffer', maxBuffer: 1024 * 1024 * 100, windowsHide: true, env: { ...process.env, LC_ALL: 'C' } },
                 (error, stdout, stderr) => {
                     if (error && !okExitCodes.includes(error.code as unknown as number)) {
-                        reject(toGitError(error.code, stderr, error.message));
+                        reject(toGitError(error.code, stderr.toString('utf8'), error.message));
                     } else {
                         resolve(stdout);
                     }
@@ -87,49 +102,73 @@ export class GitClient {
         });
     }
 
-    /** The repository root, which is above the workspace when a subfolder is opened. */
+    /** The repository root, which is above the folder when a subfolder is opened. */
     getRoot(): Promise<string> {
         if (!this.root) {
-            this.root = this.execute(this.workspaceRoot, ['rev-parse', '--show-cdup'])
-                .then(up => path.resolve(this.workspaceRoot, up.trim()));
+            this.root = this.execute(this.folder, ['rev-parse', '--show-cdup'])
+                .then(up => path.resolve(this.folder, up.trim()));
             // Do not remember a failure: the folder may become a repository later.
             this.root.catch(() => { this.root = undefined; });
         }
         return this.root;
     }
 
-    async fetch(): Promise<void> {
-        // Fetch in background to update origin refs
-        try {
-            await this.execute(this.workspaceRoot, ['fetch', '--all', '--prune']);
-        } catch (e) {
-            console.error('Background fetch failed', e);
-        }
+    /** Where this working tree keeps its HEAD. Not always root/.git: worktrees and submodules differ. */
+    async getGitDir(): Promise<string> {
+        return (await this.execute(this.folder, ['rev-parse', '--absolute-git-dir'])).replace(/\r?\n$/, '');
     }
 
-    async getBranches(): Promise<string[]> {
-        // Symbolic refs such as origin/HEAD are aliases, not branches.
-        const output = await this.execute(this.workspaceRoot, [
-            'for-each-ref', '--format=%(refname:short)%09%(symref)', 'refs/heads', 'refs/remotes'
+    /** Updates the remote branches. Nothing is pruned, unless the user has set Git up to do that. */
+    async fetch(): Promise<void> {
+        await this.execute(this.folder, ['fetch', '--all']);
+    }
+
+    /** Names of the remote branches that exist here but were deleted on the server. */
+    async getStaleBranches(): Promise<Set<string>> {
+        const remotes = (await this.execute(this.folder, ['remote'])).split('\n').filter(Boolean);
+        const outputs = await Promise.all(remotes.map(remote =>
+            // One unreachable remote must not hide the answer of the others.
+            this.execute(this.folder, ['remote', 'prune', '--dry-run', '--', remote]).catch(() => '')
+        ));
+        return new Set(outputs.flatMap(output => [...output.matchAll(/\[would prune\] (\S+)/g)].map(m => m[1])));
+    }
+
+    /** Every local and remote branch, the most recently used first. */
+    async getBranches(): Promise<Branch[]> {
+        const output = await this.execute(this.folder, [
+            'for-each-ref', '--sort=-committerdate',
+            '--format=%(refname)%09%(refname:short)%09%(committerdate:relative)%09%(symref)', 'refs/heads', 'refs/remotes'
         ]);
         return output.split('\n')
             .map(line => line.split('\t'))
-            .filter(([name, symref]) => name && !symref)
-            .map(([name]) => name);
+            // Symbolic refs such as origin/HEAD are aliases, not branches.
+            .filter(([ref, , , symref]) => ref && !symref)
+            .map(([ref, name, age]) => ({ ref, name, age, isRemote: ref.startsWith('refs/remotes/') }));
     }
 
     async getCurrentBranch(): Promise<string> {
-        return (await this.execute(this.workspaceRoot, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+        return (await this.execute(this.folder, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim();
+    }
+
+    async getCommit(branch: Branch): Promise<string> {
+        try {
+            return (await this.execute(this.folder, ['rev-parse', '--verify', '--quiet', `${branch.ref}^{commit}`])).trim();
+        } catch (e) {
+            if (e instanceof GitError && e.kind !== 'other') {
+                throw e;
+            }
+            throw new GitError(`The branch ${branch.name} no longer exists.`);
+        }
     }
 
     /**
-     * Changes made on compareBranch since it split from HEAD, optionally inside one folder.
+     * Changes made up to a commit since it split from HEAD, optionally inside one folder.
      * Changes that the local files already have are left out.
      */
-    async getChangedFiles(compareBranch: string, folder?: string): Promise<Change[]> {
+    async getChangedFiles(commit: string, folder?: string): Promise<Change[]> {
         const root = await this.getRoot();
         // A rename is reported as a delete plus an add, so each half can be transferred.
-        const args = ['diff', '--raw', '--no-abbrev', '-z', '--no-renames', `HEAD...${compareBranch}`, '--'];
+        const args = ['diff', '--raw', '--no-abbrev', '-z', '--no-renames', `HEAD...${commit}`, '--'];
         if (folder) {
             const prefix = (await this.execute(folder, ['rev-parse', '--show-prefix'])).replace(/\r?\n$/, '');
             if (prefix) {
@@ -189,9 +228,9 @@ export class GitClient {
         return taken;
     }
 
-    /** Exact file content on the branch. Never trimmed: that would shift lines in the diff. */
-    async getFileContentFromBranch(branch: string, filePath: string): Promise<string> {
-        return this.execute(await this.getRoot(), ['cat-file', 'blob', `${branch}:${filePath}`]);
+    /** The exact bytes of a file at a commit. Only the editor knows which encoding to read them in. */
+    async getFileContent(commit: string, filePath: string): Promise<Buffer> {
+        return this.executeRaw(await this.getRoot(), ['cat-file', 'blob', `${commit}:${filePath}`]);
     }
 
     /** What getChanges would destroy: files with uncommitted edits, and files it would delete. */
@@ -224,14 +263,14 @@ export class GitClient {
     }
 
     /** Applies exactly the given changes to the working tree. No other file is touched. */
-    async getChanges(branch: string, changes: Change[]): Promise<void> {
+    async getChanges(commit: string, changes: Change[]): Promise<void> {
         const root = await this.getRoot();
         // --overlay makes git fail, instead of deleting the local file, if the branch no longer has it.
         for (const files of chunkPaths(changes.filter(c => c.status !== 'D').map(c => c.file))) {
-            await this.execute(root, ['restore', `--source=${branch}`, '--overlay', '--', ...files]);
+            await this.execute(root, ['restore', `--source=${commit}`, '--overlay', '--', ...files]);
         }
         for (const files of chunkPaths(await this.getTrackedDeletions(changes))) {
-            await this.execute(root, ['restore', `--source=${branch}`, '--no-overlay', '--', ...files]);
+            await this.execute(root, ['restore', `--source=${commit}`, '--no-overlay', '--', ...files]);
         }
     }
 
