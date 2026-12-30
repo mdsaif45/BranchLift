@@ -1,6 +1,6 @@
 {
   "name": "branchlift",
-  "displayName": "BranchLift",
+  "displayName": "BranchLift: Git Branch Compare & Get from Branch",
   "description": "Take only the files, folders or lines you need from another Git branch, without merging. Like Get from Branch in JetBrains IDEs.",
   "version": "0.3.0",
   "publisher": "mdsaif45",
@@ -21,7 +21,12 @@
     "merge",
     "vcs",
     "scm",
+    "branch compare",
+    "git branch compare",
     "compare branches",
+    "compare with branch",
+    "git diff",
+    "branch diff",
     "get from branch",
     "partial merge",
     "jetbrains",
@@ -29,7 +34,7 @@
   ],
   "icon": "resources/icon.png",
   "galleryBanner": {
-    "color": "#08121d",
+    "color": "#0a1138",
     "theme": "dark"
   },
   "engines": {
